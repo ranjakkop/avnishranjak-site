@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Avnish Ranjak — Product Manager</title>
+<meta name="description" content="Avnish Ranjak — Product Manager. Product, investments, football, and all things tech." />
+<meta property="og:title" content="Avnish Ranjak — Product Manager" />
+<meta property="og:description" content="Product, investments, football, and all things tech." />
+<meta property="og:type" content="website" />
+<meta property="og:url" content="https://avnishranjak.com" />
+<meta property="og:image" content="https://avnishranjak.com/avnish.jpg" />
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;0,9..144,600;1,9..144,400&family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --paper:#f3ede1; --paper-2:#efe7d8; --ink:#211c17; --ink-soft:#5c534a;
+  --line:#d8cdba; --accent:#bd4a26;
+  --tile:#d8c7a4; --tile-line:#b9a880; --tile-face:#fbf7ee;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{
+  background:var(--paper); color:var(--ink);
+  font-family:"Hanken Grotesk",sans-serif; line-height:1.5;
+  -webkit-font-smoothing:antialiased; position:relative;
+}
+body::before{
+  content:""; position:fixed; inset:0; pointer-events:none; z-index:9999; opacity:.05;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+.stage{
+  min-height:100vh; min-height:100dvh; display:flex; flex-direction:column; justify-content:center;
+  max-width:1180px; margin:0 auto; padding:clamp(28px,5vh,56px) clamp(24px,5vw,56px);
+}
+.main{
+  flex:1; display:grid; grid-template-columns:1.15fr .85fr;
+  gap:clamp(32px,5vw,72px); align-items:center; padding:clamp(16px,3vh,32px) 0;
+}
+.masthead{display:flex;align-items:center;gap:clamp(18px,2.6vw,30px);
+  margin-bottom:clamp(22px,3.4vh,34px)}
+h1{font-family:"Fraunces",serif;font-weight:500;font-size:clamp(44px,6.5vw,82px);
+  line-height:.94;letter-spacing:-.02em}
+.role-tag{display:flex;flex-direction:column;gap:3px;
+  padding-left:clamp(16px,1.8vw,22px);border-left:2px solid var(--accent)}
+.role-tag span{font-size:clamp(12px,1.25vw,15px);font-weight:700;letter-spacing:.18em;
+  text-transform:uppercase;color:var(--accent);line-height:1.25}
+.topics{display:flex;flex-wrap:wrap;gap:8px}
+.topics span{font-size:13px;font-weight:600;padding:6px 14px;border:1px solid var(--line);
+  border-radius:999px;background:var(--paper-2)}
+
+.portrait-col{position:relative;justify-self:center;width:100%;max-width:380px}
+
+/* portrait flip card (background on INNER child to dodge Safari paint bug) */
+.portrait-wrap{position:relative;width:100%;max-width:330px;margin:0 auto;
+  cursor:pointer;border:0;background:none;padding:0;display:block;perspective:1200px}
+.portrait-wrap::after{content:"";position:absolute;inset:12px -12px -12px 12px;
+  border:1px solid var(--accent);border-radius:6px;z-index:-1}
+.flip-inner{position:relative;width:100%;display:block;
+  transition:transform .55s cubic-bezier(.2,.7,.2,1);transform-style:preserve-3d}
+.portrait-wrap:hover .flip-inner,
+.portrait-wrap:focus-visible .flip-inner{transform:rotateY(180deg)}
+.flip-face{-webkit-backface-visibility:hidden;backface-visibility:hidden;border-radius:6px}
+.flip-front{display:block}
+.portrait{width:100%;border-radius:6px;display:block;box-shadow:0 26px 52px -26px rgba(33,28,23,.55)}
+.flip-back{position:absolute;inset:0;transform:rotateY(180deg)}
+.flip-back .back-inner{width:100%;height:100%;background:var(--paper-2);border:1px solid var(--accent);
+  border-radius:6px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;
+  box-shadow:0 26px 52px -26px rgba(33,28,23,.55)}
+.flip-back .play-icn{width:58px;height:58px;border-radius:999px;background:var(--accent);
+  color:var(--paper);display:flex;align-items:center;justify-content:center;font-size:22px;padding-left:4px}
+.flip-back .play-txt{font-family:"Fraunces",serif;font-size:clamp(22px,3vw,28px);font-weight:500;color:var(--ink)}
+.flip-back .play-sub{font-size:11px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--accent)}
+
+/* ===== INLINE GAME ===== */
+.game-inline{display:none;width:100%}
+.portrait-col.playing .portrait-wrap{display:none}
+.portrait-col.playing .game-inline{display:block;animation:rise .35s ease forwards}
+.game-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
+.btn{font-family:"Hanken Grotesk",sans-serif;font-size:11px;font-weight:700;letter-spacing:.07em;
+  text-transform:uppercase;padding:8px 13px;border-radius:999px;cursor:pointer;
+  border:1px solid var(--line);background:var(--paper-2);color:var(--ink);transition:.15s}
+.btn:hover{border-color:var(--accent);color:var(--accent)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--paper)}
+.btn.primary:hover{background:#a93f1f}
+.gstats{display:flex;gap:14px;justify-content:center;font-size:12px;font-weight:600;
+  color:var(--ink-soft);margin-bottom:12px}
+.gstats b{color:var(--accent)}
+
+/* TILES — no 3D, pure class toggle. Always paints. */
+.board{display:grid;grid-template-columns:repeat(8,1fr);gap:5px;width:100%;aspect-ratio:1;
+  container-type:inline-size}
+.card{aspect-ratio:1;border:1px solid var(--tile-line);border-radius:5px;background:var(--tile);
+  cursor:pointer;display:flex;align-items:center;justify-content:center;position:relative;
+  padding:0;transition:background .12s ease,box-shadow .12s ease}
+.card::before{content:"";width:30%;height:30%;border-radius:2px;background:var(--accent);
+  opacity:.4;transform:rotate(45deg);transition:opacity .1s ease}
+.card .emoji{font-size:7.2cqw;line-height:1;opacity:0;transform:scale(.5);
+  transition:opacity .14s ease,transform .14s ease}
+.card.flipped,.card.matched{background:var(--tile-face)}
+.card.flipped::before,.card.matched::before{opacity:0}
+.card.flipped .emoji,.card.matched .emoji{opacity:1;transform:scale(1)}
+.card.matched{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.card:disabled{cursor:default}
+
+.win-inline{text-align:center;padding:14px 0 4px;display:none}
+.win-inline h2{font-family:"Fraunces",serif;font-weight:500;font-size:clamp(22px,3vw,30px);margin-bottom:6px}
+.win-inline p{color:var(--ink-soft);font-size:13px;margin-bottom:16px}
+.win-inline .actions{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+
+.bottom{border-top:1px solid var(--line);padding-top:clamp(16px,2.4vh,24px);
+  display:grid;grid-template-columns:1fr auto;gap:clamp(24px,4vw,48px);align-items:end}
+.links{display:flex;flex-direction:column;gap:2px}
+.links .label{font-size:11px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;
+  color:var(--accent);margin-bottom:8px}
+.link-row{display:flex;align-items:center;gap:12px;text-decoration:none;color:var(--ink);
+  padding:7px 0;position:relative;transition:padding-left .3s ease;width:fit-content}
+.link-row::before{content:"";position:absolute;left:-12px;top:50%;transform:translateY(-50%);
+  width:0;height:0;background:var(--accent);border-radius:99px;transition:width .3s,height .3s}
+.link-row:hover{padding-left:14px}
+.link-row:hover::before{width:6px;height:6px}
+.link-name{font-family:"Fraunces",serif;font-size:clamp(20px,2.4vw,28px);font-weight:500}
+.link-arrow{font-size:17px;color:var(--ink-soft);transition:transform .3s,color .3s}
+.link-row:hover .link-name{color:var(--accent)}
+.link-row:hover .link-arrow{transform:translate(4px,-4px);color:var(--accent)}
+
+.contact{text-align:right;display:flex;flex-direction:column;gap:10px}
+.contact .label{font-size:11px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;
+  color:var(--accent);margin-bottom:2px}
+.contact a{text-decoration:none;color:var(--ink);font-family:"Fraunces",serif;
+  font-size:clamp(15px,1.5vw,19px);transition:color .2s}
+.contact a:hover{color:var(--accent)}
+
+@media(max-width:820px){
+  .stage{min-height:auto}
+  .main{grid-template-columns:1fr;gap:32px;text-align:left}
+  .portrait-col{justify-self:start;max-width:340px}
+  .bottom{grid-template-columns:1fr;gap:28px}
+  .contact{text-align:left}
+}
+
+.reveal{opacity:0;transform:translateY(16px);animation:rise .8s cubic-bezier(.2,.7,.2,1) forwards}
+@keyframes rise{to{opacity:1;transform:none}}
+.d1{animation-delay:.05s}.d2{animation-delay:.16s}.d3{animation-delay:.27s}.d4{animation-delay:.38s}.d5{animation-delay:.49s}
+@media(prefers-reduced-motion:reduce){.reveal{animation:none;opacity:1;transform:none}.flip-inner{transition:none}.card .emoji{transition:none}}
+</style>
+</head>
+<body>
+
+<div class="stage" id="stage">
+
+  <div class="main">
+    <div class="intro">
+      <div class="masthead reveal d2">
+        <h1>Avnish<br>Ranjak</h1>
+        <div class="role-tag">
+          <span>Product</span>
+          <span>Manager</span>
+        </div>
+      </div>
+      <div class="topics reveal d4">
+        <span>Product</span><span>Investments</span><span>Football</span><span>Tech</span>
+      </div>
+    </div>
+
+    <div class="portrait-col reveal d3" id="portraitCol">
+      <button class="portrait-wrap" id="playBtn" aria-label="Flip and play the memory matching game">
+        <span class="flip-inner">
+          <span class="flip-face flip-front">
+            <img class="portrait" src="avnish.jpg" alt="Avnish Ranjak" />
+          </span>
+          <span class="flip-face flip-back">
+            <span class="back-inner">
+              <span class="play-icn">▶</span>
+              <span class="play-txt">Play Game</span>
+              <span class="play-sub">Click to start</span>
+            </span>
+          </span>
+        </span>
+      </button>
+
+      <div class="game-inline" id="game">
+        <div class="game-bar">
+          <button class="btn" id="backBtn">← Back</button>
+          <button class="btn primary" id="newBtn">New Game</button>
+        </div>
+        <div class="gstats">
+          <span>Pairs <b id="pairs">0</b>/32</span>
+          <span>Moves <b id="moves">0</b></span>
+          <span>Time <b id="time">0:00</b></span>
+        </div>
+        <div class="board" id="board" aria-label="8 by 8 memory game board"></div>
+        <div class="win-inline" id="win">
+          <h2>Matched! 🎉</h2>
+          <p id="winStats"></p>
+          <div class="actions">
+            <button class="btn primary" id="againBtn">New Game</button>
+            <button class="btn" id="backBtn2">← Back</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="bottom reveal d5">
+    <div class="links">
+      <div class="label">Find me &amp; my work</div>
+      <a class="link-row" href="/football-quiz/" style="color:var(--accent)">
+        <span class="link-name" style="color:var(--accent)">⚽ Guess the Career Path</span><span class="link-arrow" style="color:var(--accent)">Play&nbsp;→</span>
+      </a>
+      <a class="link-row" href="https://www.linkedin.com/in/avnish-ranjak-32070ba0/" target="_blank" rel="noopener">
+        <span class="link-name">LinkedIn</span><span class="link-arrow">↗</span>
+      </a>
+      <a class="link-row" href="https://shell-table-dd7.notion.site/f1f46e29bdab40b185a7c7e711c4f99b?v=be69968c40654315acf929cf163ee344&amp;pvs=143" target="_blank" rel="noopener">
+        <span class="link-name">Notion</span><span class="link-arrow">↗</span>
+      </a>
+      <a class="link-row" href="https://github.com/ranjakkop" target="_blank" rel="noopener">
+        <span class="link-name">GitHub</span><span class="link-arrow">↗</span>
+      </a>
+    </div>
+    <div class="contact">
+      <div class="label">Contact</div>
+      <a href="mailto:ranjak2@gmail.com">ranjak2@gmail.com</a>
+      <a href="tel:+916200942518">+91 6200 942 518</a>
+    </div>
+  </div>
+
+</div>
+
+<script>
+(function(){
+  var POOL = [
+    "🐶","🐱","🦊","🐻","🐼","🐨","🐯","🦁","🐸","🐵","🐔","🐧","🦄","🐝","🦋","🐢",
+    "🐙","🦈","🐬","🐳","🦒","🦓","🦔","🦉","🦕","🦦","🦥","🐲","🦜","🐺",
+    "🍎","🍌","🍇","🍓","🍑","🍍","🥑","🍅","🌽","🍕","🍔","🍟","🌮","🍩","🍪","🎂",
+    "🍦","🍫","🍿","🥨","🧁","🍤","🍣","🥝",
+    "⚽","🏀","🎾","🎸","🎺","🎮","🎲","🚀","🛸","⏰","💡","🔑","🎁","🎈","🪁","🧩",
+    "🔮","💎","⚓","🧭","🎯","🎧","📷","🛹",
+    "🌵","🌴","🌻","🌹","🍄","🌈","⭐","🔥","❄️","🌙","☀️","⚡","🌊","🍁","🌸","🪐"
+  ];
+  var GRID = 8;                 // set to 6 for an easier 6x6 board
+  var PAIRS = (GRID*GRID)/2;
+
+  var col=document.getElementById('portraitCol'),
+      board=document.getElementById('board'), win=document.getElementById('win'),
+      elPairs=document.getElementById('pairs'), elMoves=document.getElementById('moves'),
+      elTime=document.getElementById('time'), elWinStats=document.getElementById('winStats');
+
+  var first=null, lock=false, matched=0, moves=0, timer=null, seconds=0;
+
+  function shuffle(a){for(var i=a.length-1;i>0;i--){var j=Math.random()*(i+1)|0,t=a[i];a[i]=a[j];a[j]=t;}return a;}
+  function fmt(s){var m=s/60|0,r=s%60;return m+":"+(r<10?"0":"")+r;}
+  function startTimer(){clearInterval(timer);seconds=0;elTime.textContent="0:00";
+    timer=setInterval(function(){seconds++;elTime.textContent=fmt(seconds);},1000);}
+
+  function newGame(){
+    win.style.display="none";
+    first=null;lock=false;matched=0;moves=0;
+    elPairs.textContent="0";elMoves.textContent="0";
+    var picks=shuffle(POOL.slice()).slice(0,PAIRS);   // fresh emojis each game
+    var deck=shuffle(picks.concat(picks));
+    var frag=document.createDocumentFragment();
+    deck.forEach(function(emoji){
+      var c=document.createElement('button');
+      c.className='card';c.dataset.emoji=emoji;c.setAttribute('aria-label','hidden tile');
+      c.innerHTML='<span class="emoji">'+emoji+'</span>';
+      frag.appendChild(c);
+    });
+    board.style.display="grid";
+    board.innerHTML="";board.appendChild(frag);
+    startTimer();
+  }
+
+  board.addEventListener('click',function(e){var card=e.target.closest('.card');if(card)flip(card);});
+
+  function flip(card){
+    if(lock||card.classList.contains('flipped')||card.classList.contains('matched'))return;
+    card.classList.add('flipped');
+    if(!first){first=card;return;}
+    moves++;elMoves.textContent=moves;
+    if(first.dataset.emoji===card.dataset.emoji){
+      first.classList.add('matched');card.classList.add('matched');
+      first.disabled=true;card.disabled=true;first=null;
+      matched++;elPairs.textContent=matched;
+      if(matched===PAIRS)finish();
+    }else{
+      lock=true;var a=first,b=card;first=null;
+      setTimeout(function(){a.classList.remove('flipped');b.classList.remove('flipped');lock=false;},420);
+    }
+  }
+
+  function finish(){
+    clearInterval(timer);
+    elWinStats.textContent=moves+" moves · "+fmt(seconds)+". New Game gives fresh emojis.";
+    board.style.display="none";
+    win.style.display="block";
+  }
+
+  function openGame(){col.classList.add('playing');newGame();}
+  function closeGame(){clearInterval(timer);col.classList.remove('playing');}
+
+  document.getElementById('playBtn').addEventListener('click',openGame);
+  document.getElementById('backBtn').addEventListener('click',closeGame);
+  document.getElementById('backBtn2').addEventListener('click',closeGame);
+  document.getElementById('newBtn').addEventListener('click',newGame);
+  document.getElementById('againBtn').addEventListener('click',newGame);
+})();
+</script>
+
+</body>
+</html>

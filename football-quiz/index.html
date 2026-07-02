@@ -1,0 +1,2408 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Guess the Career Path — Live Playtest</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+<!-- Firebase SDK -->
+<script type="module">
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js';
+import { getFirestore, collection, getDocs, query, where, limit, orderBy, doc, getDoc, setDoc, updateDoc, deleteDoc, increment, serverTimestamp, onSnapshot, deleteField } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js';
+import { getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut, setPersistence, browserLocalPersistence } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js';
+
+// ── Firebase config (public — safe in client code) ──────────────────────────
+const firebaseConfig = {
+  apiKey: "AIzaSyC44qyoWxQppsdmmmDH-upg15Ye8VGEbbY",
+  authDomain: "football-career-path.firebaseapp.com",
+  projectId: "football-career-path",
+  storageBucket: "football-career-path.firebasestorage.app",
+  messagingSenderId: "119139139196",
+  appId: "1:119139139196:web:3d6217c1ad4c2a95db13f9",
+  measurementId: "G-NRH2EVP2YD"
+};
+
+const app  = initializeApp(firebaseConfig);
+const db   = getFirestore(app);
+const auth = getAuth(app);
+
+// Keep the user signed in across tabs, refreshes and browser restarts (stored
+// locally in IndexedDB) so we don't ask them to log in again and again. The
+// session is held until they explicitly log out — with a sensible max age
+// enforced client-side on boot (see SESSION_MAX_MS).
+setPersistence(auth, browserLocalPersistence).catch(e => console.warn('Could not set auth persistence', e));
+
+// Expose to non-module scripts
+window._db          = db;
+window._fsCollection = collection;
+window._fsQuery      = query;
+window._fsWhere      = where;
+window._fsGetDocs    = getDocs;
+window._fsDeleteDoc  = deleteDoc;
+window._fsLimit      = limit;
+window._fsOrderBy    = orderBy;
+window._fsDoc        = doc;
+window._fsGetDoc     = getDoc;
+window._fsSetDoc     = setDoc;
+window._fsUpdateDoc  = updateDoc;
+window._fsIncrement  = increment;
+window._fsServerTs   = serverTimestamp;
+window._fsOnSnapshot = onSnapshot;
+window._fsDeleteField = deleteField;
+
+window._auth           = auth;
+window._googleProvider = new GoogleAuthProvider();
+window._signInWithPopup = signInWithPopup;
+window._onAuthStateChanged = onAuthStateChanged;
+window._signOut         = signOut;
+
+window._firebaseReady = true;
+window.dispatchEvent(new Event('firebaseReady'));
+</script>
+
+<style>
+/* ── Design tokens (from prototype) ─────────────────────────────────────── */
+:root {
+  --ink:      #0E1117;
+  --ink2:     #141925;
+  --surface:  #1B212E;
+  --surface2: #222A39;
+  --line:     #2A3140;
+  --text:     #F4F6F8;
+  --muted:    #8B95A7;
+  --pitch:    #16C77C;
+  --pitch-dim:#0E8a57;
+  --gold:     #FFC83D;
+  --coral:    #FF5A5F;
+  --r:        18px;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background: #06080c;
+  color: var(--text);
+  font-family: 'Inter', system-ui, sans-serif;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 28px 16px 60px;
+  background-image: radial-gradient(1200px 600px at 50% -10%, #11202a 0%, #06080c 60%);
+}
+
+.wrap { display: flex; flex-direction: column; align-items: center; gap: 18px; }
+
+.lead { max-width: 392px; text-align: center; }
+.lead h1 { font-family: 'Oswald'; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; font-size: 22px; }
+.lead p  { color: var(--muted); font-size: 13px; margin-top: 6px; line-height: 1.5; }
+
+/* ── Phone frame ─────────────────────────────────────────────────────────── */
+.phone {
+  /* Exact iPhone 14 / 13 logical resolution: 390 × 844 pt */
+  width: 390px; height: 844px;
+  background: var(--ink);
+  border-radius: 46px; border: 1px solid #20272f;
+  box-shadow: 0 0 0 9px #0a0d12, 0 40px 80px rgba(0,0,0,.6);
+  overflow: hidden; position: relative;
+}
+@media (max-height: 920px) {
+  /* keep the whole device visible on shorter laptop screens */
+  .phone { transform: scale(0.92); transform-origin: top center; margin-bottom: -68px; }
+}
+.notch { position: absolute; top: 0; left: 50%; transform: translateX(-50%); width: 140px; height: 26px; background: #0a0d12; border-radius: 0 0 16px 16px; z-index: 40; }
+.statusbar { position: absolute; top: 0; left: 0; right: 0; height: 44px; display: flex; align-items: center; justify-content: space-between; padding: 0 26px; font-size: 12px; font-weight: 600; z-index: 30; color: var(--text); }
+
+.stage { position: absolute; inset: 0; }
+.screen { position: absolute; inset: 0; padding: 54px 22px 26px; display: none; flex-direction: column; overflow-y: auto; overflow-x: hidden; }
+.screen.on { display: flex; }
+
+/* ── Shared components ───────────────────────────────────────────────────── */
+.eyebrow { font-family: 'Oswald'; text-transform: uppercase; letter-spacing: .18em; font-size: 11px; color: var(--pitch); font-weight: 600; }
+h2.title { font-family: 'Oswald'; font-weight: 700; text-transform: uppercase; letter-spacing: .02em; line-height: .98; font-size: 34px; margin-top: 6px; }
+.sub { color: var(--muted); font-size: 13px; line-height: 1.5; }
+.spacer { flex: 1; }
+
+.btn { appearance: none; border: 0; width: 100%; padding: 15px; border-radius: 14px; font-family: 'Inter'; font-weight: 600; font-size: 15px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 10px; transition: transform .08s ease, filter .15s; }
+.btn:active { transform: scale(.985); }
+.btn-primary { background: var(--pitch); color: #04140c; }
+.btn-primary:hover { filter: brightness(1.06); }
+.btn-ghost { background: transparent; color: var(--text); border: 1px solid var(--line); }
+.btn-dark { background: var(--surface2); color: var(--text); border: 1px solid var(--line); }
+
+/* ── LOGIN ───────────────────────────────────────────────────────────────── */
+#login .badge-hero {
+  width: 96px; height: 96px; border-radius: 24px;
+  background: linear-gradient(145deg,#16C77C,#0c6e45);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 48px; margin: 0 auto;
+  box-shadow: 0 16px 40px rgba(22,199,124,.3);
+}
+.legal { font-size: 10.5px; color: var(--muted); text-align: center; line-height: 1.5; margin-top: 14px; }
+.btn-block { background: #fff; color: #111; }
+
+/* ── ONBOARDING ──────────────────────────────────────────────────────────── */
+.ob-screen { overflow: hidden; }
+.pitch-bg {
+  position: absolute; inset: 0; z-index: 0;
+  background:
+    repeating-linear-gradient(180deg, #1c5c33 0, #1c5c33 60px, #19542e 60px, #19542e 120px),
+    linear-gradient(160deg, #1f6b3a, #0c2c18);
+}
+.pitch-bg::before {
+  content: ''; position: absolute; inset: 14px;
+  border: 2px solid rgba(255,255,255,.22); border-radius: 4px;
+}
+.pitch-bg .pitch-circle {
+  position: absolute; left: 50%; top: 38%; width: 150px; height: 150px;
+  border: 2px solid rgba(255,255,255,.22); border-radius: 50%; transform: translate(-50%,-50%);
+}
+.pitch-bg .pitch-line {
+  position: absolute; left: 14px; right: 14px; top: 38%;
+  height: 2px; background: rgba(255,255,255,.22);
+}
+.ob-screen::after {
+  content: ''; position: absolute; inset: 0; z-index: 0;
+  background: linear-gradient(180deg, rgba(6,8,12,.15) 0%, rgba(6,8,12,.55) 55%, rgba(6,8,12,.92) 100%);
+}
+.ob-screen > *:not(.pitch-bg) { position: relative; z-index: 1; }
+.ob-carousel {
+  display: flex; flex-direction: row; overflow-x: auto; overflow-y: hidden;
+  scroll-snap-type: x mandatory; -webkit-overflow-scrolling: touch;
+  margin-top: 30px; flex: 1; scrollbar-width: none;
+}
+.ob-carousel::-webkit-scrollbar { display: none; }
+.ob-slide {
+  flex: 0 0 100%; scroll-snap-align: center;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  padding: 0 6px; text-align: center;
+}
+.badge-hero { width: 96px; height: 96px; border-radius: 24px; display: flex; align-items: center; justify-content: center; font-size: 48px; margin: 0 auto; box-shadow: 0 16px 40px rgba(0,0,0,.35); }
+.ob-hero-1 { background: linear-gradient(145deg,#16C77C,#0c6e45); }
+.ob-hero-2 { background: linear-gradient(145deg,#FFC83D,#c98c00); }
+.ob-hero-3 { background: linear-gradient(145deg,#FF5A5F,#9c1f23); }
+.ob-slide .title { color: #fff; }
+.ob-slide .sub { color: rgba(244,246,248,.85); max-width: 300px; }
+.ob-dots { display: flex; justify-content: center; gap: 7px; margin-top: 16px; }
+.ob-dots .d { width: 7px; height: 7px; border-radius: 50%; background: rgba(255,255,255,.3); transition: background .2s, width .2s; }
+.ob-dots .d.on { background: var(--gold); width: 18px; border-radius: 4px; }
+
+/* ── FIRST-TIME SPLASH ──────────────────────────────────────────────────── */
+.splash-stage { position: relative; width: 160px; height: 160px; margin: 0 auto; display: flex; align-items: center; justify-content: center; }
+.splash-ring { position: absolute; inset: 0; border-radius: 50%; border: 3px solid var(--gold); opacity: .35; animation: splashring 2s ease-out infinite; }
+@keyframes splashring { 0%{transform:scale(.6);opacity:.6} 100%{transform:scale(1.25);opacity:0} }
+.splash-badge {
+  width: 110px; height: 110px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #ffe08a, var(--gold));
+  display: flex; align-items: center; justify-content: center; font-size: 46px;
+  box-shadow: 0 18px 40px rgba(255,200,61,.35); z-index: 1;
+  animation: splashpop .6s cubic-bezier(.34,1.56,.64,1);
+}
+@keyframes splashpop { 0%{transform:scale(0)} 70%{transform:scale(1.12)} 100%{transform:scale(1)} }
+.splash-path { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 4px; margin-top: 22px; }
+.sp-tier { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; padding: 4px 7px; border-radius: 6px; background: var(--surface); border: 1px solid var(--line); }
+.sp-tier.sp-on { color: #04140c; background: var(--pitch); border-color: var(--pitch); }
+.sp-tier.sp-gold { color: #2a1d00; background: linear-gradient(145deg,#ffe08a,var(--gold)); border-color: var(--gold); }
+.sp-arrow { color: var(--muted); font-size: 10px; }
+
+/* ── FRIEND LOBBY ────────────────────────────────────────────────────────── */
+.lobby-link { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: var(--surface); border: 1px dashed var(--pitch-dim); border-radius: 12px; padding: 13px 14px; margin-top: 20px; }
+.lobby-link span { font-family: 'Oswald'; font-size: 14px; letter-spacing: .02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lobby-link button { flex-shrink: 0; background: var(--pitch); color: #04140c; border: 0; border-radius: 9px; padding: 8px 14px; font-weight: 700; font-size: 12px; cursor: pointer; }
+.lobby-joined { margin-top: 20px; }
+.lobby-list { display: flex; flex-direction: column; gap: 8px; }
+.lobby-row { display: flex; align-items: center; gap: 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 11px; padding: 9px 12px; animation: lobbyjoin .3s ease; }
+@keyframes lobbyjoin { 0%{opacity:0;transform:translateY(6px)} 100%{opacity:1;transform:translateY(0)} }
+.lp-av { width: 30px; height: 30px; border-radius: 50%; background: var(--surface2); display: flex; align-items: center; justify-content: center; font-family: 'Oswald'; font-size: 11px; flex-shrink: 0; }
+.lobby-row.you .lp-av { background: linear-gradient(145deg,#16C77C,#0c6e45); color: #04140c; }
+.lp-name { flex: 1; font-size: 13px; font-weight: 600; }
+.lp-status { font-size: 11px; color: var(--pitch); }
+
+/* ── HOME ────────────────────────────────────────────────────────────────── */
+.topbar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }
+.rankchip { display: flex; align-items: center; gap: 10px; background: var(--surface); border: 1px solid var(--line); padding: 7px 12px 7px 7px; border-radius: 40px; cursor: pointer; }
+.rankchip .b { width: 34px; height: 34px; border-radius: 50%; background: radial-gradient(circle at 35% 30%,#ffe08a,var(--gold)); display: flex; align-items: center; justify-content: center; font-size: 15px; }
+.rankchip .t { font-size: 11px; color: var(--muted); }
+.rankchip .t b { display: block; color: var(--text); font-size: 13px; font-family: 'Oswald'; letter-spacing: .03em; text-transform: uppercase; }
+.live { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--muted); }
+.live .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--pitch); box-shadow: 0 0 0 0 rgba(22,199,124,.6); animation: pulse 1.8s infinite; }
+@keyframes pulse { 0%{box-shadow:0 0 0 0 rgba(22,199,124,.5)} 70%{box-shadow:0 0 0 9px rgba(22,199,124,0)} 100%{box-shadow:0 0 0 0 rgba(22,199,124,0)} }
+
+.modecard { display: flex; align-items: center; gap: 15px; border-radius: var(--r); padding: 18px 20px; border: 1px solid var(--line); position: relative; overflow: hidden; cursor: pointer; margin-bottom: 14px; transition: transform .15s ease, box-shadow .2s ease, border-color .2s ease; }
+.modecard.primary { background: linear-gradient(135deg,#16341f,#0f1a14); border-color: #1f6b45; }
+.modecard.secondary { background: var(--surface); }
+.modecard:hover { transform: translateY(-3px); }
+.modecard.primary:hover { box-shadow: 0 16px 36px rgba(22,199,124,.28); }
+.modecard.secondary:hover { border-color: var(--pitch-dim); }
+.modecard .mc-ic { flex: 0 0 auto; width: 50px; height: 50px; border-radius: 14px; display: grid; place-items: center; font-size: 25px; background: rgba(255,255,255,.04); border: 1px solid var(--line); }
+.modecard.primary .mc-ic { background: rgba(22,199,124,.16); border-color: var(--pitch-dim); }
+.modecard .mc-body { flex: 1; min-width: 0; padding-right: 22px; }
+.modecard h3 { font-family: 'Oswald'; text-transform: uppercase; font-size: 22px; letter-spacing: .02em; }
+.modecard p { color: var(--muted); font-size: 12.5px; margin-top: 3px; }
+.modecard .arrow { position: absolute; right: 18px; top: 50%; transform: translateY(-50%); font-size: 22px; color: var(--pitch); }
+.modecard.secondary .arrow { color: var(--muted); }
+
+/* Home "your form" stats strip */
+.home-stats { margin-top: 18px; background: linear-gradient(180deg,var(--surface),#161c28); border: 1px solid var(--line); border-radius: 16px; padding: 16px 18px; }
+.hs-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.hs-view { background: none; border: 0; color: var(--pitch); font-weight: 600; font-size: 12px; cursor: pointer; font-family: 'Inter'; }
+.hs-grid { display: grid; grid-template-columns: repeat(3,1fr); gap: 10px; }
+.hs { text-align: center; background: var(--ink2); border: 1px solid var(--line); border-radius: 11px; padding: 10px 4px; }
+.hs b { display: block; font-family: 'Oswald'; font-size: 23px; color: var(--pitch); line-height: 1.1; }
+.hs span { font-size: 9.5px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.hs-prog { margin-top: 14px; }
+.hs-prog-top { display: flex; justify-content: space-between; align-items: center; font-family: 'Oswald'; text-transform: uppercase; font-size: 12px; letter-spacing: .04em; }
+.hs-prog-top .sub { font-family: 'Inter'; text-transform: none; }
+.hs-bar { height: 8px; border-radius: 4px; background: var(--surface2); overflow: hidden; margin-top: 8px; }
+.hs-bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg,var(--gold),#ffe08a); transition: width .8s ease; }
+
+/* ── LEVEL SELECT ────────────────────────────────────────────────────────── */
+.levels { display: flex; flex-direction: column; gap: 12px; margin-top: 22px; }
+.lvl { display: flex; align-items: center; justify-content: space-between; padding: 18px 20px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); cursor: pointer; }
+.lvl.sel { border-color: var(--pitch); background: #11241a; }
+.lvl .name { font-family: 'Oswald'; text-transform: uppercase; font-size: 20px; letter-spacing: .03em; }
+.lvl .meta { font-size: 12px; color: var(--muted); }
+.lvl .tag { font-family: 'Oswald'; font-size: 13px; padding: 4px 9px; border-radius: 7px; background: var(--surface2); color: var(--muted); }
+.lvl.sel .tag { background: var(--pitch); color: #04140c; }
+
+/* ── MATCHMAKING ─────────────────────────────────────────────────────────── */
+.mm { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 22px; }
+.radar { width: 160px; height: 160px; border-radius: 50%; border: 1px solid var(--line); display: flex; align-items: center; justify-content: center; position: relative; }
+.radar::before, .radar::after { content:''; position: absolute; inset: 0; border-radius: 50%; border: 1px solid var(--pitch); opacity: 0; animation: ripple 2.4s infinite; }
+.radar::after { animation-delay: 1.2s; }
+@keyframes ripple { 0%{transform:scale(.4);opacity:.7} 100%{transform:scale(1);opacity:0} }
+.radar .me { width: 62px; height: 62px; border-radius: 50%; background: linear-gradient(145deg,#16C77C,#0c6e45); display: flex; align-items: center; justify-content: center; font-family: 'Oswald'; font-size: 24px; color: #04140c; z-index: 2; }
+.vs-row { display: flex; align-items: center; gap: 18px; margin-top: 8px; }
+.vs-row .pl { width: 54px; height: 54px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); display: flex; align-items: center; justify-content: center; font-family: 'Oswald'; font-size: 14px; text-align: center; overflow: hidden; }
+.vs-row .vs { font-family: 'Oswald'; color: var(--coral); font-size: 18px; letter-spacing: .1em; }
+
+/* ── GAME ────────────────────────────────────────────────────────────────── */
+.gamehdr { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; flex-shrink: 0; }
+.qcount { font-family: 'Oswald'; font-size: 13px; color: var(--muted); letter-spacing: .08em; }
+.timer { font-family: 'Oswald'; font-size: 20px; color: var(--coral); display: flex; align-items: center; gap: 6px; }
+.timer.ok { color: var(--pitch); }
+.timer.warn { color: var(--gold); }
+
+/* Bot score bar */
+.scorebar { display: flex; align-items: center; justify-content: space-between; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 7px 12px; margin-bottom: 8px; flex-shrink: 0; }
+.scorebar .half { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.scorebar .label { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
+.scorebar .pts { font-family: 'Oswald'; font-size: 22px; }
+.scorebar .pts.you { color: var(--pitch); }
+.scorebar .pts.bot { color: var(--coral); }
+.scorebar .sep { font-family: 'Oswald'; font-size: 16px; color: var(--muted); }
+
+.bot-status { font-size: 11px; color: var(--muted); text-align: center; min-height: 16px; margin-bottom: 4px; flex-shrink: 0; }
+
+.pointspill { display: flex; align-items: baseline; gap: 6px; background: var(--surface); border: 1px solid var(--line); align-self: flex-start; padding: 6px 13px; border-radius: 30px; margin: 6px 0 4px; flex-shrink: 0; }
+.pointspill .n { font-family: 'Oswald'; font-size: 22px; color: var(--gold); transition: color .3s; }
+.pointspill .l { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
+
+/* Career path — SNAKE / boustrophedon layout inside a scrollable box.
+   Clubs flow in rows of 3, alternating direction (row 0 L→R, row 1 R→L, …)
+   and turning down at the edge — reads like a transit map. Every node
+   reserves the same height (years/apps via visibility, not display) so a
+   row's height is constant; that's what kept the OLD snake from working,
+   so connectors here flow inline (no measured/absolute positioning) and
+   can't misalign. When there are many clubs the BOX scrolls vertically. */
+.path {
+  margin: 8px 0 4px; flex-shrink: 0;
+  background: var(--ink2); border: 1px solid var(--line); border-radius: 16px;
+  padding: 10px 4px; max-height: 296px;
+  overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+.path::-webkit-scrollbar { display: none; }
+.snake { display: flex; flex-direction: column; align-items: center; width: 336px; max-width: 100%; margin: 0 auto; }
+
+.snake-row { display: flex; align-items: flex-start; justify-content: flex-start; width: 100%; }
+.snake-row.rev { flex-direction: row-reverse; }
+
+.node {
+  flex: 0 0 92px; width: 92px;
+  display: flex; flex-direction: column; align-items: center; text-align: center;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 14px;
+  padding: 9px 5px 7px;
+}
+.crest-wrap { width: 44px; height: 44px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-family: 'Oswald'; font-weight: 700; font-size: 12px; color: #fff; border: 2px solid var(--ink); overflow: hidden; flex-shrink: 0; box-shadow: 0 2px 8px rgba(0,0,0,.4); }
+.crest-wrap img { width: 100%; height: 100%; object-fit: contain; background: #fff; }
+.node .club {
+  font-family: 'Oswald'; text-transform: uppercase; font-size: 10.5px; letter-spacing: .01em;
+  margin-top: 6px; line-height: 1.15; max-width: 100%;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  min-height: 24px;
+}
+/* Reserve the line height up front (visibility, not display) so revealing a
+   hint never reflows the row or shifts neighbouring cards. */
+.node .yrs, .node .apps { font-size: 9.5px; margin-top: 3px; min-height: 12px; visibility: hidden; }
+.node .yrs { color: var(--muted); }
+.node .apps { color: var(--pitch); font-weight: 600; }
+.node .yrs.show, .node .apps.show { visibility: visible; }
+
+/* horizontal connector between cards in a row (arrow set per row direction) */
+.h-conn { flex: 1 1 auto; display: flex; align-items: flex-start; justify-content: center; padding-top: 22px; color: var(--pitch); font-size: 20px; font-weight: 700; }
+/* vertical turn connector dropping to the next row, aligned to the turning edge */
+.snake-turn { display: flex; width: 100%; height: 24px; }
+.snake-turn.right { justify-content: flex-end; }
+.snake-turn.left  { justify-content: flex-start; }
+.snake-turn .v { flex: 0 0 92px; width: 92px; display: flex; align-items: center; justify-content: center; color: var(--pitch); font-size: 17px; font-weight: 700; line-height: 1; }
+
+/* Hints */
+.hintrow { display: flex; gap: 7px; margin: 8px 0; flex-wrap: wrap; flex-shrink: 0; }
+.hint { flex: 1; min-width: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 11px; padding: 9px 6px; text-align: center; cursor: pointer; transition: .15s; }
+.hint:hover:not(:disabled) { border-color: var(--pitch); }
+.hint:disabled { opacity: .4; cursor: default; }
+.hint.used { opacity: .5; border-color: var(--pitch-dim); background: #11241a; cursor: default; }
+.hint .hl { font-size: 10.5px; color: var(--muted); display: block; text-transform: uppercase; letter-spacing: .04em; }
+.hint .hc { font-family: 'Oswald'; font-size: 13px; color: var(--coral); }
+
+.revealbox { background: #11241a; border: 1px solid var(--pitch-dim); border-radius: 12px; padding: 11px 12px; margin-bottom: 8px; display: none; flex-shrink: 0; }
+.revealbox.show { display: block; }
+/* Nationality & position — shown as two labelled chips */
+.reveal-facts { display: flex; gap: 8px; }
+.reveal-facts .fact { flex: 1; background: var(--surface); border: 1px solid var(--line); border-radius: 9px; padding: 7px 10px; }
+.fact .fl { display: block; font-size: 9px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.fact .fv { font-family: 'Oswald'; font-size: 14px; color: var(--pitch); line-height: 1.2; }
+/* Multiple-choice options — tappable buttons */
+.reveal-label { font-size: 9.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 6px; }
+.reveal-opts + .reveal-label, .reveal-facts + .reveal-label { margin-top: 10px; }
+.reveal-opts { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.opt-btn { background: var(--surface); border: 1px solid var(--line); color: var(--text); border-radius: 9px; padding: 9px 8px; font-size: 12px; font-family: 'Inter'; cursor: pointer; text-align: center; transition: .12s; }
+.opt-btn:hover { border-color: var(--pitch); }
+.opt-btn.sel { background: #11241a; border-color: var(--pitch); color: var(--pitch); font-weight: 600; }
+
+/* Search */
+.searchwrap { position: relative; margin-top: auto; flex-shrink: 0; }
+.search-input { width: 100%; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; color: var(--text); font-size: 14px; font-family: 'Inter'; }
+.search-input:focus { outline: none; border-color: var(--pitch); }
+.suggest { position: absolute; bottom: 58px; left: 0; right: 0; background: var(--surface2); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; display: none; max-height: 160px; overflow-y: auto; z-index: 10; }
+.suggest.show { display: block; }
+.suggest .s { padding: 12px 16px; font-size: 14px; border-bottom: 1px solid var(--line); cursor: pointer; }
+.suggest .s:last-child { border-bottom: 0; }
+.suggest .s:hover { background: var(--surface); }
+.suggest .s .match { color: var(--pitch); font-weight: 700; }
+.gamebtns { display: flex; gap: 10px; margin-top: 10px; flex-shrink: 0; }
+.gamebtns .navbtn { flex: 0 0 54px; font-size: 18px; padding: 14px 0; }
+.gamebtns .navbtn:disabled { opacity: .35; cursor: default; }
+.gamebtns #g-submit { flex: 1; }
+
+/* Per-question progress dots (tap to jump) */
+.qdots { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0 2px; }
+.qdot { width: 26px; height: 26px; border-radius: 7px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); font-size: 11px; font-family: 'Oswald'; display: grid; place-items: center; cursor: pointer; transition: .12s; padding: 0; }
+.qdot.correct { background: #11241a; border-color: var(--pitch-dim); color: var(--pitch); }
+.qdot.wrong { background: #2a1416; border-color: #5a2327; color: var(--coral); }
+.qdot.current { outline: 2px solid var(--gold); outline-offset: 1px; }
+
+/* Inline answer result (you can still change your answer afterwards) */
+.g-result { border-radius: 11px; padding: 10px 13px; margin-bottom: 8px; font-size: 13px; font-weight: 600; flex-shrink: 0; }
+.g-result.correct { background: #11241a; border: 1px solid var(--pitch-dim); color: var(--pitch); }
+.g-result.wrong { background: #2a1416; border: 1px solid #5a2327; color: var(--coral); }
+
+/* answered feedback */
+.answer-feedback { display: none; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 20px 0; gap: 8px; flex-shrink: 0; }
+.answer-feedback.show { display: flex; }
+.answer-feedback .icon { font-size: 42px; }
+.answer-feedback .pts-won { font-family: 'Oswald'; font-size: 28px; color: var(--gold); }
+.answer-feedback .correct-name { font-size: 15px; font-weight: 600; color: var(--text); }
+.answer-feedback .sub { font-size: 12px; }
+
+/* ── RESULT ──────────────────────────────────────────────────────────────── */
+.result-inner { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 6px; }
+.verdict { font-family: 'Oswald'; font-weight: 700; text-transform: uppercase; font-size: 52px; letter-spacing: .02em; line-height: 1; }
+.verdict.win { color: var(--pitch); }
+.verdict.lose { color: var(--coral); }
+.verdict.draw { color: var(--gold); }
+.score { display: flex; align-items: center; gap: 20px; margin: 20px 0; }
+.score .col { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.score .av { width: 56px; height: 56px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-family: 'Oswald'; font-size: 20px; }
+.score .pts { font-family: 'Oswald'; font-size: 40px; }
+.score .sep { font-family: 'Oswald'; font-size: 24px; color: var(--muted); }
+.rankup { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 14px 18px; width: 100%; margin-top: 6px; }
+.rankup .bar { height: 8px; border-radius: 4px; background: var(--surface2); overflow: hidden; margin-top: 8px; }
+.rankup .bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--gold),#ffe08a); transition: width 1s ease; }
+
+/* Rank-up celebration overlay */
+.rankup-splash { position: absolute; inset: 0; z-index: 60; display: none; align-items: center; justify-content: center; padding: 30px;
+  background: radial-gradient(120% 90% at 50% 30%, rgba(22,199,124,.18), rgba(10,13,18,.94) 70%); backdrop-filter: blur(4px); overflow: hidden; }
+.rankup-splash.show { display: flex; animation: rusFade .3s ease; }
+@keyframes rusFade { from { opacity: 0; } to { opacity: 1; } }
+.rus-inner { position: relative; z-index: 2; text-align: center; max-width: 320px; width: 100%; }
+.rus-eyebrow { font-family: 'Oswald'; text-transform: uppercase; letter-spacing: .14em; color: var(--pitch); font-weight: 700; font-size: 14px; }
+.rus-badge { width: 120px; height: 120px; margin: 16px auto 6px; border-radius: 50%; display: grid; place-items: center; font-size: 60px;
+  background: radial-gradient(circle at 35% 30%, #ffe08a, var(--gold)); box-shadow: 0 0 0 8px rgba(255,200,61,.12), 0 0 50px rgba(255,200,61,.5);
+  animation: rusPop .6s cubic-bezier(.2,1.3,.4,1), rusGlow 2.4s ease-in-out .6s infinite; }
+@keyframes rusPop { 0% { transform: scale(0) rotate(-25deg); opacity: 0; } 100% { transform: scale(1) rotate(0); opacity: 1; } }
+@keyframes rusGlow { 0%,100% { box-shadow: 0 0 0 8px rgba(255,200,61,.12), 0 0 40px rgba(255,200,61,.4); } 50% { box-shadow: 0 0 0 12px rgba(255,200,61,.18), 0 0 64px rgba(255,200,61,.7); } }
+.rus-tier { font-family: 'Oswald'; text-transform: uppercase; letter-spacing: .03em; font-size: 30px; margin-top: 6px; }
+.rus-sub { color: var(--muted); font-size: 13px; margin-top: 6px; }
+.rus-rp { font-family: 'Oswald'; color: var(--gold); font-size: 22px; margin: 14px 0 20px; }
+.rus-confetti { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
+.rus-confetti i { position: absolute; top: -14px; width: 9px; height: 14px; border-radius: 2px; opacity: 0; animation: confFall linear forwards; }
+@keyframes confFall { 0% { transform: translateY(-10px) rotate(0); opacity: 1; } 100% { transform: translateY(640px) rotate(720deg); opacity: 0; } }
+
+/* ── LOADING ─────────────────────────────────────────────────────────────── */
+#loading-screen { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; gap: 16px; color: var(--muted); font-size: 14px; }
+.spinner { width: 36px; height: 36px; border: 3px solid var(--line); border-top-color: var(--pitch); border-radius: 50%; animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ── Config banner ───────────────────────────────────────────────────────── */
+.config-banner { background: #1a0e00; border: 1px solid #7a4500; border-radius: 10px; padding: 10px 14px; font-size: 12px; color: #ffb347; line-height: 1.6; max-width: 392px; }
+.config-banner b { color: #ffcf80; }
+.config-banner code { background: #2a1800; padding: 1px 5px; border-radius: 4px; font-size: 11px; }
+
+/* ── Profile screen ──────────────────────────────────────────────────────── */
+.profile-head { text-align: center; margin-top: 6px; }
+.profile-av { width: 78px; height: 78px; border-radius: 50%; margin: 0 auto 4px; display: grid; place-items: center; font-family: 'Oswald'; font-weight: 700; font-size: 30px; color: #04140c; background: radial-gradient(circle at 35% 30%, #2be58f, var(--pitch-dim)); overflow: hidden; border: 2px solid var(--pitch); }
+.profile-av img { width: 100%; height: 100%; object-fit: cover; }
+.profile-badge { display: inline-flex; align-items: center; gap: 7px; margin-top: 8px; background: var(--surface); border: 1px solid var(--line); border-radius: 30px; padding: 6px 14px; font-family: 'Oswald'; text-transform: uppercase; letter-spacing: .03em; font-size: 13px; }
+.profile-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 20px; }
+.pstat { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px 4px; text-align: center; }
+.pstat b { display: block; font-family: 'Oswald'; font-size: 22px; color: var(--pitch); }
+.pstat span { font-size: 9.5px; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; }
+.iconbtn { width: 38px; height: 38px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--text); font-size: 18px; cursor: pointer; }
+.btn-link { background: none; border: 0; color: var(--coral); font-size: 14px; font-weight: 600; cursor: pointer; font-family: 'Inter'; }
+.pf-input { width: 100%; background: var(--surface); border: 1px solid var(--line); border-radius: 11px; padding: 12px 14px; color: var(--text); font-family: 'Inter'; font-size: 15px; text-align: center; }
+.pf-input:focus { outline: none; border-color: var(--pitch); }
+/* Match history list */
+.history { display: flex; flex-direction: column; gap: 7px; margin-top: 8px; }
+.hrow { display: flex; align-items: center; gap: 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; }
+.hbadge { width: 26px; height: 26px; border-radius: 7px; display: grid; place-items: center; font-family: 'Oswald'; font-weight: 700; font-size: 13px; flex: 0 0 auto; }
+.hbadge.win { background: #11241a; color: var(--pitch); border: 1px solid var(--pitch-dim); }
+.hbadge.loss { background: #2a1416; color: var(--coral); border: 1px solid #5a2327; }
+.hbadge.draw { background: #26210f; color: var(--gold); border: 1px solid #5a4a14; }
+.hopp { flex: 1; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hscore { font-family: 'Oswald'; font-size: 14px; color: var(--muted); }
+.hlvl { font-size: 10px; text-transform: uppercase; color: var(--muted); background: var(--ink2); border: 1px solid var(--line); border-radius: 20px; padding: 2px 8px; }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   WEB / RESPONSIVE LAYOUT (play.html)
+   The phone-frame "mobile" design is preserved verbatim in play-mobile.html.
+   Here we drop the device bezel and lay the same screens out as a real web
+   page: a full-screen app on mobile, and a wide two-column app on desktop.
+   The game's per-screen markup and all JS are unchanged — only alignment.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* hide the phone chrome + dev scaffolding */
+.notch, .statusbar { display: none !important; }
+#dev-nav, .wrap > p, .lead p { display: none !important; }
+
+body {
+  display: block;               /* override the original flex centering so .wrap fills width */
+  background: var(--ink);
+  background-image:
+    radial-gradient(900px 500px at 85% -10%, rgba(22,199,124,.10), transparent 60%),
+    radial-gradient(700px 420px at -5% 8%, rgba(255,200,61,.05), transparent 55%);
+  min-height: 100vh;
+}
+.wrap { width: 100%; gap: 0; min-height: 100vh; justify-content: center; padding: 0; position: relative; z-index: 1; }
+.lead { display: none; }
+
+/* Pitch ambiance behind the app */
+.pitch-bg { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
+.pitch-bg svg { position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%); width: 1400px; height: 1000px; opacity: .45; animation: pitchpan 26s ease-in-out infinite alternate; }
+@keyframes pitchpan { from { transform: translate(-50%,-52%) scale(1.02); } to { transform: translate(-50%,-48%) scale(1.06); } }
+@media (prefers-reduced-motion: reduce) { .pitch-bg svg { animation: none; } }
+
+/* App container replaces the phone frame (mobile: full-screen web app) */
+.phone {
+  width: 100%; max-width: 480px; height: 100svh;
+  border: 0; border-radius: 0; box-shadow: none; transform: none !important;
+  background: var(--ink); margin: 0;
+}
+
+/* The grouping wrappers collapse on mobile so the game flows exactly as before */
+.g-top, .g-col { display: contents; }
+
+@media (min-width: 760px) {
+  /* Natural full-bleed web page — NO floating "phone card" box. The app sits
+     directly on the pitch background (same as the landing page): menu screens
+     as a comfortable centered column, the game as a centered two-column board.
+     This keeps the look consistent with the mobile layout, just wider. */
+  .wrap { padding: 0; }
+  .lead { display: none; }
+
+  .phone {
+    width: 100%; max-width: none; height: 100svh;
+    border: 0; border-radius: 0; box-shadow: none;
+    background: transparent; overflow: hidden;
+  }
+  .screen { padding: 48px 24px; }
+
+  /* Non-game screens: a comfortable centered column on the open page */
+  .screen:not(#s-game) { align-items: center; }
+  .screen:not(#s-game) > * { width: 100%; max-width: 460px; }
+
+  /* ── GAME screen → two-column board, centered on the page (no box) ── */
+  #s-game.on {
+    display: grid;
+    grid-template-columns: 1.08fr 0.92fr;
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-areas: "top top" "left right";
+    column-gap: 40px; row-gap: 18px;
+    width: 100%; max-width: 1040px; margin: 0 auto;
+    padding: 40px 32px; overflow-y: auto;
+  }
+  #s-game .g-top { grid-area: top; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  #s-game .g-top .gamehdr   { margin: 0; flex: 0 0 auto; }
+  #s-game .g-top .scorebar  { flex: 1 1 auto; margin: 0; }
+  #s-game .g-top .pointspill{ flex: 0 0 auto; margin: 0; }
+  #s-game .g-top .qdots { order: 4; flex-basis: 100%; margin: 4px 0 0; }
+  #s-game .g-top .bot-status{ order: 5; flex-basis: 100%; margin: 0; }
+
+  #s-game .g-col-left  { grid-area: left;  display: flex; flex-direction: column; min-height: 0; }
+  #s-game .g-col-right { grid-area: right; display: flex; flex-direction: column; min-height: 0; }
+
+  /* Career path gets the taller left column; it still scrolls inside its box */
+  #s-game .g-col-left .path { max-height: 100%; flex: 1 1 auto; margin: 0; }
+  /* Anchor the answer/search controls to the bottom of the right column */
+  #s-game #g-search-area, #s-game .answer-feedback { margin-top: auto; }
+}
+</style>
+</head>
+
+<body>
+<!-- Football-pitch ambiance behind the app (matches the landing page) -->
+<div class="pitch-bg" aria-hidden="true">
+  <svg viewBox="0 0 1400 1000" fill="none" preserveAspectRatio="xMidYMid slice">
+    <g stroke="#16C77C" stroke-opacity="0.16" stroke-width="2">
+      <rect x="60" y="60" width="1280" height="880" rx="6"/>
+      <line x1="700" y1="60" x2="700" y2="940"/>
+      <circle cx="700" cy="500" r="130"/>
+      <rect x="60" y="290" width="180" height="420" rx="4"/>
+      <rect x="1160" y="290" width="180" height="420" rx="4"/>
+      <circle cx="240" cy="500" r="70"/>
+      <circle cx="1160" cy="500" r="70"/>
+    </g>
+  </svg>
+</div>
+<div class="wrap">
+  <div class="lead">
+    <h1>Guess the Career Path</h1>
+    <p>Live playtest build · Real Firestore data · Mocked bot opponent</p>
+  </div>
+
+  <!-- Firebase config warning — shown until config is pasted in -->
+  <div class="config-banner" id="config-warn" style="display:none">
+    ⚠️ <b>Paste your Firebase web config</b> to connect to Firestore.<br>
+    Find it in Firebase Console → Project Settings → Your apps → Web app config.<br>
+    Edit the <code>firebaseConfig</code> object near the top of this file.
+  </div>
+
+  <div class="phone">
+    <div class="notch"></div>
+    <div class="statusbar">
+      <span id="status-time">9:41</span>
+      <span>●●● 100%</span>
+    </div>
+    <div class="stage">
+
+      <!-- LOADING -->
+      <section class="screen on" id="s-loading">
+        <div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px">
+          <div class="spinner"></div>
+          <span style="color:var(--muted);font-size:13px" id="load-msg">Connecting…</span>
+        </div>
+      </section>
+
+      <!-- ONBOARDING (first open only) -->
+      <section class="screen ob-screen" id="s-onboard">
+        <div class="pitch-bg"><div class="pitch-circle"></div><div class="pitch-line"></div></div>
+        <div class="ob-carousel" id="ob-carousel">
+          <div class="ob-slide" data-i="0">
+            <div class="badge-hero ob-hero-1">🧩</div>
+            <h2 class="title" style="text-align:center;margin-top:22px">Read the<br>career path</h2>
+            <p class="sub" style="text-align:center;margin-top:10px">Every question shows a player's clubs in order, crest by crest. Spot the journey, guess the name.</p>
+          </div>
+          <div class="ob-slide" data-i="1">
+            <div class="badge-hero ob-hero-2">💡</div>
+            <h2 class="title" style="text-align:center;margin-top:22px">Hints cost<br>points</h2>
+            <p class="sub" style="text-align:center;margin-top:10px">Start at 10 pts. Reveal timeline &amp; apps, then nationality &amp; position, then multiple choice — each hint lowers your max score.</p>
+          </div>
+          <div class="ob-slide" data-i="2">
+            <div class="badge-hero ob-hero-3">🏆</div>
+            <h2 class="title" style="text-align:center;margin-top:22px">Win matches,<br>climb the ranks</h2>
+            <p class="sub" style="text-align:center;margin-top:10px">Matches are 6–10 questions against an opponent. Highest score wins — and wins build your status from Academy Player to Legendary.</p>
+          </div>
+        </div>
+        <div class="ob-dots" id="ob-dots"></div>
+        <div class="spacer"></div>
+        <button class="btn btn-primary btn-block" id="ob-next" onclick="App.obFinish()">Let's go</button>
+      </section>
+
+      <!-- LOGIN -->
+      <section class="screen" id="s-login">
+        <div class="spacer"></div>
+        <div class="badge-hero">⚽</div>
+        <h2 class="title" style="text-align:center;margin-top:22px">Guess the<br>Career Path</h2>
+        <p class="sub" style="text-align:center;margin-top:10px">Read the crests. Name the player.<br>Climb from Academy Kid to Legend.</p>
+        <div class="spacer"></div>
+        <button class="btn btn-block" id="google-btn" onclick="App.loginWithGoogle()">
+          <span style="font-weight:800;font-size:18px">G</span> Continue with Google
+        </button>
+        <p class="legal">We use Google Sign-In to save your rank and match history.</p>
+        <div class="spacer"></div>
+      </section>
+
+      <!-- FIRST-TIME SPLASH (shown once, right after first login) -->
+      <section class="screen" id="s-splash">
+        <div class="spacer"></div>
+        <div class="splash-stage">
+          <div class="splash-ring"></div>
+          <div class="splash-badge">🥉</div>
+        </div>
+        <div class="eyebrow" style="text-align:center;margin-top:26px">This is your stage</div>
+        <h2 class="title" style="text-align:center;margin-top:6px">Academy<br>Player</h2>
+        <p class="sub" style="text-align:center;margin-top:12px">Everyone starts here. Play more games, win matches, and make your journey to <b style="color:var(--gold)">Legendary</b>.</p>
+        <div class="splash-path">
+          <span class="sp-tier sp-on">Academy</span><span class="sp-arrow">→</span>
+          <span class="sp-tier">Upcoming</span><span class="sp-arrow">→</span>
+          <span class="sp-tier">First Team</span><span class="sp-arrow">→</span>
+          <span class="sp-tier">World Class</span><span class="sp-arrow">→</span>
+          <span class="sp-tier sp-gold">Legendary</span>
+        </div>
+        <div class="spacer"></div>
+        <button class="btn btn-primary btn-block" onclick="App.splashDone()">Start my journey</button>
+      </section>
+
+      <!-- HOME -->
+      <section class="screen" id="s-home">
+        <div class="topbar">
+          <div class="rankchip" role="button" tabindex="0" onclick="App.openProfile()">
+            <span class="b" id="home-badge">🥉</span>
+            <span class="t">Your status<b id="home-rank">Academy Player</b></span>
+          </div>
+          <span class="live"><span class="dot"></span><span id="online-count">2,418</span> online</span>
+        </div>
+        <div class="eyebrow">Match day</div>
+        <h2 class="title">Ready to<br>play?</h2>
+        <div style="height:20px"></div>
+        <div class="modecard primary" tabindex="0" role="button" onclick="App.goLevel('online')">
+          <span class="mc-ic">🌍</span>
+          <div class="mc-body"><h3>Play Online</h3><p>Get matched with a player at your level</p></div>
+          <span class="arrow">→</span>
+        </div>
+        <div class="modecard secondary" tabindex="0" role="button" onclick="App.goLevel('friend')">
+          <span class="mc-ic">🤝</span>
+          <div class="mc-body"><h3>Play a Friend</h3><p>Create a room, share the link, go head to head</p></div>
+          <span class="arrow">→</span>
+        </div>
+
+        <div class="home-stats">
+          <div class="hs-head"><span class="eyebrow">Your form</span><button class="hs-view" onclick="App.openProfile()">Full profile →</button></div>
+          <div class="hs-grid">
+            <div class="hs"><b id="hs-rp">0</b><span>Rank points</span></div>
+            <div class="hs"><b id="hs-played">0</b><span>Played</span></div>
+            <div class="hs"><b id="hs-win">0%</b><span>Win rate</span></div>
+          </div>
+          <div class="hs-prog">
+            <div class="hs-prog-top"><span id="hs-tier">Academy Player</span><span class="sub" id="hs-next"></span></div>
+            <div class="hs-bar"><i id="hs-bar"></i></div>
+          </div>
+        </div>
+
+        <div class="spacer"></div>
+        <p class="sub" id="home-data-count" style="text-align:center;font-size:12px"></p>
+      </section>
+
+      <!-- PROFILE -->
+      <section class="screen" id="s-profile">
+        <div class="topbar">
+          <button class="iconbtn" onclick="App.goHome()" aria-label="Back">←</button>
+          <button class="btn-link" onclick="App.logout()">Log out</button>
+        </div>
+        <div class="profile-head">
+          <div class="profile-av" id="pf-av">A</div>
+          <div id="pf-name-view">
+            <h2 class="title" id="pf-name" style="font-size:26px;display:inline-block;vertical-align:middle">Player</h2>
+            <button class="iconbtn" style="width:30px;height:30px;font-size:13px;vertical-align:middle;margin-left:8px" onclick="App.editName()" aria-label="Edit name">✏️</button>
+          </div>
+          <div id="pf-name-edit" style="display:none;max-width:300px;margin:0 auto">
+            <input id="pf-name-input" class="pf-input" maxlength="20" placeholder="Your name" autocomplete="off">
+            <div style="display:flex;gap:8px;margin-top:8px">
+              <button class="btn btn-dark" onclick="App.cancelName()">Cancel</button>
+              <button class="btn btn-primary" id="pf-name-save" onclick="App.saveUsername()">Save</button>
+            </div>
+            <p class="sub" id="pf-name-msg" style="margin-top:6px;min-height:16px;text-align:center"></p>
+          </div>
+          <div class="profile-badge"><span id="pf-badge">🥉</span><span id="pf-tier">Academy Player</span></div>
+        </div>
+        <div class="profile-stats">
+          <div class="pstat"><b id="pf-rp">0</b><span>Points</span></div>
+          <div class="pstat"><b id="pf-played">0</b><span>Played</span></div>
+          <div class="pstat"><b id="pf-won">0</b><span>Won</span></div>
+          <div class="pstat"><b id="pf-winrate">0%</b><span>Win rate</span></div>
+        </div>
+        <div class="rankup" style="margin-top:18px">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <span style="font-family:'Oswald';text-transform:uppercase;letter-spacing:.04em" id="pf-tier2">Academy Player</span>
+            <span class="sub" id="pf-rp2"></span>
+          </div>
+          <div class="bar"><i id="pf-bar" style="width:0%"></i></div>
+          <div class="sub" style="margin-top:7px;text-align:left" id="pf-next">Keep playing to level up</div>
+        </div>
+
+        <div class="eyebrow" style="margin-top:20px">Last 5 matches</div>
+        <div id="pf-history" class="history"><p class="sub" style="text-align:center">Loading…</p></div>
+
+        <div style="height:16px"></div>
+        <div class="modecard primary" tabindex="0" role="button" onclick="App.goLevel('online')">
+          <h3>Play Online</h3>
+          <p>Get matched with a player at your level</p>
+          <span class="arrow">→</span>
+        </div>
+        <div class="modecard secondary" tabindex="0" role="button" onclick="App.goLevel('friend')">
+          <h3>Play a Friend</h3>
+          <p>Create a room, share the link, go head to head</p>
+          <span class="arrow">→</span>
+        </div>
+      </section>
+
+      <!-- LEVEL SELECT -->
+      <section class="screen" id="s-level">
+        <div class="topbar"><button class="iconbtn" onclick="App.goHome()" aria-label="Back to home">←</button></div>
+        <div class="eyebrow">Choose difficulty</div>
+        <h2 class="title">Pick your<br>level</h2>
+        <div class="levels">
+          <div class="lvl" tabindex="0" role="button" onclick="App.selLevel(this,'easy')">
+            <div><div class="name">Easy</div><div class="meta">Star names everyone knows · 6 Q</div></div>
+            <span class="tag">6 Q</span>
+          </div>
+          <div class="lvl sel" tabindex="0" role="button" onclick="App.selLevel(this,'medium')">
+            <div><div class="name">Medium</div><div class="meta">For real football fans · 8 Q</div></div>
+            <span class="tag">8 Q</span>
+          </div>
+          <div class="lvl" tabindex="0" role="button" onclick="App.selLevel(this,'hard')">
+            <div><div class="name">Hard</div><div class="meta">Cult heroes &amp; old-school · 10 Q</div></div>
+            <span class="tag">10 Q</span>
+          </div>
+          <div class="lvl" tabindex="0" role="button" onclick="App.selLevel(this,'mixed')">
+            <div><div class="name">Mixed</div><div class="meta">A bit of everything · 8 Q</div></div>
+            <span class="tag">8 Q</span>
+          </div>
+        </div>
+        <div class="spacer"></div>
+        <button class="btn btn-primary" id="level-cta" onclick="App.confirmLevel()">Find a match</button>
+      </section>
+
+      <!-- MATCHMAKING -->
+      <section class="screen" id="s-matchmaking">
+        <div class="mm">
+          <div class="radar"><div class="me">YOU</div></div>
+          <div>
+            <div class="eyebrow" style="text-align:center">Matching you with players online</div>
+            <h2 class="title" style="text-align:center;font-size:26px;margin-top:8px" id="mm-title">Finding an<br>opponent…</h2>
+          </div>
+          <div class="vs-row">
+            <div class="pl">YOU</div>
+            <span class="vs">VS</span>
+            <div class="pl" id="mm-opp" style="border-color:var(--coral)">?</div>
+          </div>
+          <p class="sub" id="mm-sub">Searching…</p>
+          <button class="btn btn-ghost" style="max-width:200px" onclick="App.goHome()">Cancel</button>
+        </div>
+      </section>
+
+      <!-- FRIEND LOBBY -->
+      <section class="screen" id="s-lobby">
+        <div class="eyebrow">Play a friend</div>
+        <h2 class="title">Invite your<br>opponent</h2>
+        <p class="sub" style="margin-top:6px" id="lobby-meta">Medium · 8 questions · 2:00</p>
+
+        <div class="lobby-link">
+          <span id="lobby-url">gtcp.app/r/XXXXXX</span>
+          <button onclick="App.copyLobbyLink()" id="lobby-copy">Copy</button>
+        </div>
+        <p class="sub" style="margin-top:8px;font-size:12px">Your friend opens this link, signs in with Google, and joins your match — you both get the same questions.</p>
+
+        <button class="btn btn-block" style="background:#25D366;color:#04220f;margin-top:12px" onclick="App.shareLobbyLink()">
+          <span style="font-size:18px">📤</span> Invite via WhatsApp, Insta &amp; more
+        </button>
+
+        <div class="lobby-joined">
+          <div class="eyebrow" style="margin-bottom:8px">In this lobby</div>
+          <div class="lobby-list" id="lobby-list">
+            <div class="lobby-row you">
+              <span class="lp-av">YOU</span><span class="lp-name">You (host)</span><span class="lp-status">Ready</span>
+            </div>
+          </div>
+          <p class="sub" id="lobby-wait" style="margin-top:10px">Waiting for a friend to join…</p>
+        </div>
+
+        <div class="spacer"></div>
+        <button class="btn btn-primary" id="lobby-start" onclick="App.startMatchAsHost()" disabled>Start game</button>
+        <div style="height:10px"></div>
+        <button class="btn btn-ghost" onclick="App.cancelLobby()">Cancel lobby</button>
+      </section>
+
+      <!-- GAME -->
+      <section class="screen" id="s-game">
+        <div class="g-top">
+        <div class="gamehdr">
+          <button class="iconbtn" style="width:30px;height:30px;font-size:12px" onclick="App.quitGame()" aria-label="Quit match">✕</button>
+          <span class="qcount" id="g-qcount">Q 1 / 8</span>
+          <span class="timer ok" id="g-timer">⏱ 2:00</span>
+        </div>
+
+        <!-- Live scoreboard vs bot -->
+        <div class="scorebar">
+          <div class="half">
+            <span class="label">You</span>
+            <span class="pts you" id="g-you-total">0</span>
+          </div>
+          <span class="sep">—</span>
+          <div class="half">
+            <span class="label" id="g-bot-name">Bot</span>
+            <span class="pts bot" id="g-bot-total">0</span>
+          </div>
+        </div>
+        <div class="bot-status" id="g-bot-status"></div>
+
+        <div class="pointspill">
+          <span class="n" id="g-pts">10</span>
+          <span class="l">pts available</span>
+        </div>
+        <!-- Per-question progress: green=correct, red=wrong, blank=unanswered. Tap to jump. -->
+        <div class="qdots" id="g-qdots"></div>
+        </div><!-- /g-top -->
+
+        <!-- Career path — rendered dynamically -->
+        <div class="g-col g-col-left">
+        <div class="path" id="g-path"></div>
+        </div>
+
+        <!-- Play controls column -->
+        <div class="g-col g-col-right">
+        <!-- Hint reveals -->
+        <div class="revealbox" id="g-reveal"></div>
+
+        <div class="hintrow">
+          <button class="hint" id="h-1" onclick="App.useHint(1)">
+            <span class="hl">Timeline &amp; Apps</span><span class="hc">→ 8 pts</span>
+          </button>
+          <button class="hint" id="h-2" onclick="App.useHint(2)">
+            <span class="hl">Nation &amp; Position</span><span class="hc">→ 6 pts</span>
+          </button>
+          <button class="hint" id="h-3" onclick="App.useHint(3)">
+            <span class="hl">Options</span><span class="hc">→ 2 pts</span>
+          </button>
+        </div>
+
+        <!-- Inline result line (after answering the question locks — review only) -->
+        <div id="g-result" class="g-result" style="display:none"></div>
+
+        <!-- Search + navigation -->
+        <div id="g-search-area">
+          <div class="searchwrap">
+            <div class="suggest" id="g-suggest"></div>
+            <input class="search-input" id="g-search" placeholder="Search for the player…" autocomplete="off">
+          </div>
+          <div class="gamebtns">
+            <button class="btn btn-dark navbtn" id="g-prev" onclick="App.prevQuestion()" aria-label="Previous question">←</button>
+            <button class="btn btn-primary" id="g-submit" onclick="App.submitAnswer()">Submit</button>
+            <button class="btn btn-dark navbtn" id="g-next" onclick="App.nextQuestion()" aria-label="Next question">→</button>
+          </div>
+          <button class="btn btn-ghost" id="g-finish" style="margin-top:10px" onclick="App.finishMatch()">Finish match</button>
+        </div>
+        </div><!-- /g-col-right -->
+      </section>
+
+      <!-- RESULT -->
+      <section class="screen" id="s-result">
+        <div class="result-inner">
+          <div class="eyebrow">Full time</div>
+          <div class="verdict" id="r-verdict">You Won</div>
+          <div class="score">
+            <div class="col">
+              <div class="av" style="background:linear-gradient(145deg,#16C77C,#0c6e45);color:#04140c">YOU</div>
+              <div class="pts" id="r-you-pts" style="color:var(--pitch)">0</div>
+            </div>
+            <span class="sep">—</span>
+            <div class="col">
+              <div class="av" id="r-bot-av" style="background:var(--surface2)">BOT</div>
+              <div class="pts" id="r-bot-pts" style="color:var(--muted)">0</div>
+            </div>
+          </div>
+          <div class="rankup">
+            <div style="display:flex;justify-content:space-between;align-items:center">
+              <span style="font-family:'Oswald';text-transform:uppercase;letter-spacing:.04em" id="r-rank">Academy Player</span>
+              <span class="sub" id="r-xp">+10 XP</span>
+            </div>
+            <div class="bar"><i id="r-bar" style="width:20%"></i></div>
+            <div class="sub" style="margin-top:7px;text-align:left" id="r-next-rank">Keep playing to level up</div>
+          </div>
+        </div>
+        <button class="btn btn-primary" onclick="App.goLevel()">Play again</button>
+        <div style="height:10px"></div>
+        <button class="btn btn-ghost" onclick="App.goHome()">Back home</button>
+      </section>
+
+      <!-- RANK-UP celebration overlay (shown when the player reaches a new tier) -->
+      <div id="rankup-splash" class="rankup-splash">
+        <div class="rus-confetti" id="rus-confetti"></div>
+        <div class="rus-inner">
+          <div class="rus-eyebrow">⬆ Rank up!</div>
+          <div class="rus-badge" id="rus-badge">🥈</div>
+          <div class="rus-tier" id="rus-tier">Upcoming Talent</div>
+          <div class="rus-sub">You've climbed to a new tier</div>
+          <div class="rus-rp" id="rus-rp">+0 RP</div>
+          <button class="btn btn-primary btn-block" onclick="App.closeRankupSplash()">Continue</button>
+        </div>
+      </div>
+
+    </div><!-- /stage -->
+  </div><!-- /phone -->
+
+  <!-- Dev nav -->
+  <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center;max-width:392px" id="dev-nav"></div>
+  <p style="color:var(--muted);font-size:11px;max-width:392px;text-align:center;line-height:1.5">
+    Real players from Firestore · Mocked bot plays alongside you in real time
+  </p>
+</div>
+
+<script>
+// ── Levenshtein fuzzy match ────────────────────────────────────────────────
+function levenshtein(a, b) {
+  a = a.toLowerCase(); b = b.toLowerCase();
+  const m = a.length, n = b.length;
+  const dp = Array.from({length: m+1}, (_,i) => Array.from({length: n+1}, (_,j) => j === 0 ? i : 0));
+  for (let j = 1; j <= n; j++) dp[0][j] = j;
+  for (let i = 1; i <= m; i++)
+    for (let j = 1; j <= n; j++)
+      dp[i][j] = a[i-1] === b[j-1] ? dp[i-1][j-1] : 1 + Math.min(dp[i-1][j], dp[i][j-1], dp[i-1][j-1]);
+  return dp[m][n];
+}
+
+function fuzzyScore(query, name) {
+  if (!query) return 0;
+  const q = query.toLowerCase().trim();
+  const n = name.toLowerCase();
+  if (n.includes(q)) return 1000 - q.length; // exact substring wins
+  const words = n.split(/\s+/);
+  const best = Math.min(...words.map(w => levenshtein(q, w)));
+  if (best <= 2) return 100 - best * 20;
+  const dist = levenshtein(q, n);
+  if (dist <= 3) return 50 - dist * 10;
+  return 0;
+}
+
+// ── Bot names pool ─────────────────────────────────────────────────────────
+// ~1000 believable bot display names, randomly assigned per match
+const BOT_NAMES = [
+  "FootballFanatic", "GolazoBrit", "TacticsNerd", "SambaStar", "CrescentKick", "KaiserFranz", "TerracingToby", "BarcelonaBlood", "KloDogg", "TifoTavish",
+  "UltrasUnited", "MatchdayMike", "TouchlineTina", "BoxToBoxBen", "NumberNineNeil", "FullTimeFiona", "HalfwayHarry", "TopCornerTom", "BackpostBella", "OneTouchOllie",
+  "PanenkaPriya", "RabonaRaj", "ElasticoEla", "NoLookNoah", "TrequartistaTia", "GegenpressGus", "CatenaccioCarl", "TotalFootballTed", "ZonalZara", "ManMarkMarcus",
+  "SetPieceSam", "CornerKickCora", "LongBallLeo", "ThroughBallTia", "OverlapOwen", "UnderlapUma", "HighLineHugo", "LowBlockLucy", "CounterAttackCal", "PossessionPaz",
+  "PressingPete", "DiamondDan", "FalseNineFay", "SweeperKeeperSky", "InvertedIvy", "WingbackWill", "BoxToBoxBea", "LastManLiv", "LoneTerrace", "Rookie97",
+  "IronMidfielder19", "TrueHeader", "Footy14", "LocalNutmeg76", "LoyalHattrick", "Substitute74", "DivingScout16", "TacticalMaestro", "Striker91", "LuckyStriker63",
+  "SlidingFooty", "FreeKick83", "SouthernHeader71", "PureLegend", "Maestro13", "GoldenCaptain91", "MightyPitch", "Legend26", "SilentMidfielder71", "CurlingUltra",
+  "Sweeper59", "IronCrest45", "ModernSubstitute", "Penalty26", "CrimsonSubstitute87", "LoneAnchor", "Hattrick43", "CosmicPenalty25", "LoyalMaestro", "Header35",
+  "WildManager8", "ElectricHeader", "Kickoff85", "NorthernFooty79", "FlyingKickoff", "Stadium91", "WildFooty95", "EasternHeader", "Rivalry72", "LocalOffside63",
+  "DrivingCrest", "Tifo5", "SouthernHeader10", "AncientCaptain", "Legend61", "SouthernCaptain39", "IronRivalry", "Stadium26", "EasternMaestro78", "ClassicPlaymaker",
+  "Wonderkid66", "PureCrest23", "ElectricPlaymaker", "Tackle65", "WesternRivalry44", "Header27", "ElectricScout70", "SteelWinger", "Header84", "RoyalCrest29",
+  "NorthernPenalty", "Kickoff99", "PureManager78", "TrueMidfielder", "Anchor25", "HiddenKickoff50", "TrueVolley", "Crest97", "SteelCorner31", "VintageFreeKick",
+  "Pitch17", "VintageUltra25", "SlidingTifo", "Tifo32", "AzureAnchor37", "SouthernWonderkid", "Ultra20", "RoyalTackle39", "SteelDerby", "Scout12",
+  "RowdyLegend66", "WildLegend", "Hattrick51", "LuckyVolley8", "LocalChant", "Kickoff93", "ProudOffside19", "WesternPitch", "Playmaker9", "SilentTackle14",
+  "CrimsonTackle", "Midfielder30", "DrivingOffside56", "ClassicWonderkid", "Midfielder13", "ProudCaptain42", "DivingNutmeg", "Midfielder4", "MightyBanner25", "EasternCaptain",
+  "Scout4", "FlyingRivalry67", "CurlingManager", "Wonderkid68", "MightyAnchor93", "SlidingStriker", "Kickoff66", "LuckyMidfielder32", "VintageKickoff", "Footy76",
+  "SilentRookie22", "LoneTifo", "Chant51", "RapidScout14", "CurlingStadium", "Defender61", "UnitedTerrace14", "FirstSweeper", "Defender69", "FinalFooty98",
+  "RowdySweeper", "Treble37", "SilentFooty91", "AncientWinger", "Banner79", "EasternKickoff11", "LuckySubstitute", "Baller42", "LuckyCorner76", "SteelFooty",
+  "Hattrick84", "FinalVolley34", "LoyalPlaymaker", "Footy32", "PureMidfielder95", "FirstTerrace", "Winger83", "FinalOffside10", "IronMidfielder", "Anchor51",
+  "CrimsonPlaymaker66", "GoldenLegend", "Hattrick39", "SilentFreeKick27", "FinalPenalty", "Tackle6", "UnitedCrest70", "Offside26", "PureNutmeg43", "SilentChant",
+  "Banner26", "TrueNutmeg39", "LocalOffside", "Crest66", "DivingWinger32", "RapidDerby", "Maestro98", "FlyingTackle93", "FinalScout", "Crest44",
+  "CosmicBaller44", "EasternPlaymaker", "Striker16", "GoldenAnchor13", "FinalTackle", "Ultra19", "SilentPlaymaker83", "OldTerrace", "Baller68", "RapidMidfielder93",
+  "DrivingSweeper", "Keeper17", "CosmicVeteran29", "GoldenPlaymaker", "Tifo78", "FinalKickoff86", "DrivingLegend", "Striker69", "CrimsonHeader70", "LonePenalty",
+  "Playmaker17", "SouthernVeteran13", "SilentHeader", "Footy59", "RoaringKeeper76", "LoyalRivalry", "Substitute46", "EasternRivalry97", "LoneWinger", "Baller7",
+  "LoneSweeper68", "VintagePlaymaker", "Scout67", "MightyTifo37", "RapidScout", "Wonderkid13", "CrimsonRivalry12", "FlyingRivalry", "Crest8", "RoaringVeteran5",
+  "SouthernFooty", "Chant56", "RoaringFreeKick70", "SlidingDerby", "Crest24", "LocalRookie19", "RapidNutmeg", "Crest21", "CurlingTackle54", "CosmicWonderkid",
+  "Anchor55", "SlidingManager25", "ElectricStriker", "Pitch44", "MightyPenalty86", "GoldenNutmeg", "Treble51", "NorthernScout61", "IronBaller", "Rivalry46",
+  "HiddenWonderkid10", "FinalBanner", "Footy31", "SilentDefender17", "WesternBanner", "Winger39", "EasternCaptain76", "RoaringTifo", "Legend60", "CrimsonSubstitute39",
+  "DrivingOffside", "Derby72", "LoyalDerby63", "SilentTreble", "Footy49", "WesternTifo82", "ClassicMaestro", "Header52", "GoldenOffside40", "VintagePenalty",
+  "Tackle12", "DrivingNutmeg89", "ProudBaller", "Ultra92", "FirstPlaymaker35", "OldDefender", "Kickoff60", "OldPlaymaker18", "PureWinger", "Tifo37",
+  "IronCrest58", "UnitedRookie", "Captain10", "SouthernOffside67", "CrimsonManager", "Baller10", "SteelDerby88", "PureChant", "Substitute44", "CurlingScout62",
+  "WesternMaestro", "Corner91", "GoldenCorner78", "RoyalMidfielder", "Defender5", "FlyingMaestro82", "Penalty83", "PureWinger85", "FirstCaptain", "Striker33",
+  "EasternRivalry27", "ModernVolley", "Ultra45", "FlyingVolley41", "ClassicDerby", "Corner99", "CurlingMaestro53", "RoaringCorner", "Defender58", "RapidUltra91",
+  "Header13", "OldSweeper68", "CurlingCorner", "Crest63", "SteelDefender79", "WildMaestro", "Ultra65", "LoneNutmeg24", "AncientTerrace", "Stadium98",
+  "RoaringTerrace81", "WesternMidfielder", "ProudSubstitute92", "HiddenScout", "Crest59", "GoldenHeader7", "RoyalSubstitute", "Sweeper6", "LoyalSweeper78", "UnitedFreeKick",
+  "Tifo99", "AzureSubstitute63", "AzureSweeper", "Corner14", "ClassicRivalry52", "ClassicMidfielder", "Ultra86", "ClassicMaestro43", "OldRookie", "Tifo29",
+  "WesternTreble64", "ProudDerby", "Maestro77", "CosmicWinger74", "SlidingTerrace", "Rivalry77", "ClassicLegend16", "SilentCaptain", "Derby58", "OldBanner51",
+  "TrueTackle", "Treble38", "RoyalMaestro83", "PureManager", "Sweeper87", "OldOffside69", "CosmicAnchor", "Stadium19", "AzurePlaymaker89", "LuckyCrest",
+  "Rookie88", "ClassicTerrace23", "WildRivalry", "Corner25", "SouthernCorner78", "ElectricTerrace", "Captain20", "ModernFooty30", "TrueChant", "Rookie86",
+  "FlyingPitch8", "FinalPitch", "Manager59", "RoyalTackle72", "TrueNutmeg", "Manager20", "CrimsonVolley87", "RoaringHeader", "Hattrick7", "NorthernFooty64",
+  "LocalStriker", "Maestro25", "FinalStadium37", "SteelNutmeg", "Legend35", "OldHeader29", "FlyingBanner", "Banner85", "DivingScout91", "RoyalPenalty",
+  "ClassicManager14", "LoyalStadium", "Kickoff30", "TrueCaptain75", "WildKickoff", "Chant20", "HiddenTerrace94", "FinalLegend", "Wonderkid83", "AzureCrest92",
+  "WildPitch", "Chant79", "ModernBaller15", "VintageLegend", "Playmaker99", "SteelPitch51", "RapidSweeper", "Kickoff56", "RoaringDerby29", "DrivingCaptain",
+  "Ultra38", "NorthernWonderkid90", "ProudHattrick", "Chant14", "ElectricLegend81", "AzureCorner", "Striker39", "PureAnchor6", "OldScout", "Playmaker79",
+  "GoldenOffside88", "WesternWinger", "Playmaker35", "ElectricPitch35", "AzureBaller", "Nutmeg94", "DrivingVeteran78", "TacticalTifo", "Offside87", "NorthernWonderkid20",
+  "ClassicCorner", "Header95", "RowdyHeader54", "SilentMidfielder", "Nutmeg77", "WesternMidfielder29", "EasternCorner", "Tifo94", "UnitedBaller36", "TacticalStadium",
+  "Playmaker16", "ElectricRookie66", "SteelTreble", "Banner38", "RapidAnchor45", "Banner14", "CrimsonRivalry44", "LuckyVolley", "Ultra18", "CurlingVolley55",
+  "RoyalStriker", "Striker2", "RowdyRookie37", "Baller57", "WildPlaymaker88", "FinalNutmeg", "Wonderkid67", "RoaringScout58", "RowdyPlaymaker", "Keeper67",
+  "RoaringDefender20", "RowdyLegend", "Sweeper55", "LuckyTreble70", "RoaringDefender", "Keeper92", "SilentCrest10", "RoyalTreble", "Veteran34", "EasternSubstitute80",
+  "CrimsonLegend", "Playmaker87", "CrimsonTifo60", "ModernCorner", "Manager53", "AncientStriker75", "EasternTreble", "Ultra61", "ProudFooty47", "OldAnchor",
+  "Baller41", "LoyalMaestro58", "LocalTackle67", "ElectricStadium", "Ultra89", "IronVeteran91", "CrimsonChant", "Offside29", "FlyingStadium93", "ClassicAnchor",
+  "Sweeper37", "PureMidfielder28", "Defender49", "RoaringHattrick62", "TacticalHeader", "Pitch76", "PureFreeKick47", "GoldenManager", "Kickoff78", "UnitedChant20",
+  "SteelCaptain", "Offside17", "HiddenLegend80", "SteelHeader", "Stadium73", "ModernMaestro30", "VintageNutmeg", "Playmaker70", "WildMaestro96", "SteelKickoff",
+  "Chant36", "WildCaptain69", "MightyMaestro", "Header32", "PureManager13", "FinalKickoff", "Midfielder14", "RowdyRookie79", "FlyingDerby", "Header55",
+  "ClassicChant94", "CrimsonUltra", "Tifo10", "CrimsonTackle31", "CosmicRivalry", "Wonderkid60", "EasternRookie77", "CrimsonRivalry", "Corner73", "PureTerrace31",
+  "SlidingNutmeg", "Offside18", "UnitedChant18", "TacticalSweeper", "Treble82", "MightyFreeKick4", "AzureTreble", "Pitch78", "FirstCrest77", "CurlingCaptain",
+  "Scout36", "FirstHeader12", "CrimsonCrest", "Penalty78", "FlyingBaller53", "SlidingCorner", "Tifo12", "OldPlaymaker36", "TrueDefender", "Stadium69",
+  "LocalPitch53", "CurlingSubstitute", "Ultra34", "WesternPlaymaker18", "PureKeeper", "Sweeper12", "AncientKeeper75", "ClassicHeader", "Stadium5", "EasternTifo91",
+  "FlyingFooty", "Kickoff35", "ElectricTackle61", "UnitedTerrace", "Baller80", "ElectricVeteran31", "Ultra3", "CrimsonWonderkid35", "SteelTerrace", "Banner97",
+  "HiddenHeader58", "FinalTifo", "Veteran88", "RapidLegend36", "SouthernDefender", "Offside89", "GoldenWinger93", "ModernRivalry", "WesternTifo56", "TrueSubstitute",
+  "Hattrick4", "TrueTreble22", "LuckyManager96", "RoyalBaller", "Substitute97", "FinalNutmeg81", "Striker4", "RapidBaller46", "NorthernLegend", "Rookie41",
+  "RoaringHattrick43", "ModernVeteran", "Wonderkid86", "MightyStriker98", "LocalHeader", "Header59", "RowdyKickoff56", "ClassicSubstitute", "Corner9", "EasternSubstitute27",
+  "ProudCorner", "Defender9", "MightyCrest69", "TrueHattrick", "Hattrick11", "CrimsonWonderkid18", "LocalTerrace", "Rivalry98", "TrueFooty26", "ModernDerby",
+  "Manager87", "TrueFreeKick55", "AzurePenalty", "Nutmeg46", "LoyalOffside78", "LonePlaymaker", "Anchor42", "SilentHeader30", "DivingManager", "Stadium27",
+  "WesternHattrick62", "OldStadium", "Defender3", "RowdyMaestro93", "Defender43", "CosmicVeteran74", "UnitedMaestro", "Treble36", "UnitedHeader33", "RowdyCorner",
+  "Anchor46", "GoldenUltra4", "SteelStadium", "Defender66", "OldTifo95", "MightyScout", "Sweeper4", "NorthernFreeKick95", "RapidStriker", "Terrace24",
+  "CosmicTackle7", "ElectricScout", "Kickoff14", "HiddenCaptain19", "GoldenTreble", "Sweeper58", "EasternLegend87", "ClassicCrest", "Keeper46", "SlidingBanner98",
+  "FirstStriker", "Legend43", "SteelDefender2", "ProudOffside", "Volley80", "RapidPitch44", "Veteran35", "CosmicSubstitute60", "DivingSubstitute", "Anchor97",
+  "RoyalHattrick97", "RowdyTackle", "Defender55", "HiddenTackle95", "DrivingMaestro", "Terrace47", "SteelBaller8", "ClassicWinger", "Maestro10", "TacticalKeeper70",
+  "TrueSweeper", "Anchor57", "RapidDerby41", "FinalVeteran", "Corner62", "FirstStadium80", "ModernStriker", "Legend77", "SlidingTackle44", "UnitedVeteran",
+  "FreeKick76", "CosmicKickoff35", "FinalFreeKick", "FreeKick98", "AncientWonderkid14", "RoaringMidfielder", "Rivalry74", "DivingStriker67", "FlyingCrest", "Scout78",
+  "DrivingTackle60", "LoneLegend", "Chant49", "TacticalRivalry2", "OldFreeKick", "LocalNutmeg99", "TacticalLegend36", "ElectricVeteran", "Winger30", "LoneFreeKick82",
+  "FlyingAnchor", "Tifo41", "VintageMidfielder30", "Footy27", "CurlingManager56", "RoaringMaestro", "Penalty24", "CosmicFreeKick15", "RowdyKickoff", "Footy33",
+  "LuckyPlaymaker58", "LoyalFreeKick", "Footy92", "NorthernPenalty14", "PureBanner", "Midfielder35", "TacticalFreeKick42", "Rivalry25", "LoneDefender16", "WesternScout",
+  "Winger67", "RoaringBanner38", "ModernChant", "Playmaker3", "TrueFreeKick2", "DrivingKeeper", "Sweeper35", "FinalKickoff95", "RoaringRookie", "Header37",
+  "ElectricAnchor43", "Winger44", "SilentRivalry69", "CosmicScout", "Rivalry11", "LoneCrest99", "Substitute17", "CurlingVolley39", "TrueRivalry", "Tifo23",
+  "CrimsonVolley93", "RapidDefender", "Defender45", "DivingPitch87", "CosmicOffside", "Terrace81", "MightyCorner14", "Playmaker93", "ProudFreeKick44", "FlyingTreble",
+  "Tackle35", "RoaringTackle2", "ModernStadium", "Terrace21", "TacticalCaptain98", "Rivalry40", "NorthernHeader21", "ElectricSweeper", "Striker57", "MightyScout82",
+  "VintageBaller", "Offside90", "TrueFooty62", "WildPenalty", "Midfielder16", "ModernTreble73", "FirstTackle", "Hattrick5", "CosmicCaptain35", "RoyalManager",
+  "Offside15", "OldTreble27", "Volley39", "EasternScout24", "Pitch10", "FlyingFooty49", "VintageUltra", "Baller2", "PureTifo90", "Substitute33",
+  "AzureAnchor40", "ClassicBaller", "Manager39", "MightyHattrick31", "WildTifo", "Veteran23", "HiddenRivalry26", "HiddenStadium", "Rookie24", "RoaringWonderkid43",
+  "PureUltra", "Anchor82", "RowdyNutmeg51", "LoyalPenalty", "Offside35", "DrivingStadium50", "IronSubstitute", "Banner18", "TrueCorner47", "TrueMaestro",
+  "Ultra11", "VintageHeader74", "CurlingAnchor", "Anchor56", "ModernLegend10", "VintageTerrace", "Crest55", "LoyalRivalry16", "SteelSubstitute", "FreeKick18",
+  "WesternPlaymaker36", "TacticalWinger", "Volley28", "VintageLegend21", "FinalChant", "Tackle24", "TacticalScout46", "FlyingSubstitute", "Stadium37", "GoldenVeteran59",
+  "AncientLegend", "Stadium20", "RoyalRivalry87", "LoyalLegend", "Playmaker11", "NorthernCrest19", "Playmaker88", "LocalMaestro70", "PureScout", "AncientTreble60",
+  "DrivingCorner", "Wonderkid24", "EasternKickoff75", "RoyalWinger", "Veteran99", "CosmicNutmeg53", "ElectricHattrick", "Maestro42", "UnitedVeteran31", "VintageMaestro",
+  "Tifo51", "CrimsonNutmeg89", "FlyingHattrick", "Playmaker98", "GoldenCrest47", "Scout34", "ElectricFreeKick73", "ProudWonderkid", "Defender50", "FinalTreble10",
+  "Veteran73", "CrimsonMidfielder60", "WildOffside", "Playmaker43", "LuckyAnchor91", "TacticalRivalry", "Penalty44", "CosmicKeeper67", "CosmicCorner", "Offside11",
+  "TacticalVeteran86", "Maestro50", "LoneStadium71", "TacticalVeteran", "Maestro46", "CurlingWonderkid26", "NorthernWonderkid", "Header65", "TrueNutmeg24", "WildSubstitute",
+  "Nutmeg26", "WildTackle91", "CurlingRookie", "FreeKick35", "SlidingPenalty67", "DrivingMidfielder", "Scout46", "LuckyMidfielder", "Kickoff48", "LoyalCaptain40",
+  "FirstTifo", "Banner62", "FinalWonderkid7", "HiddenDerby", "Tackle84", "FinalSubstitute82", "Hattrick28", "WildTackle34", "TruePlaymaker", "Scout6",
+  "RowdyWinger80", "CosmicManager", "FreeKick69", "UnitedKickoff98", "SlidingTreble", "Volley74", "LoyalCorner71", "DivingHeader", "Anchor5", "UnitedKeeper27",
+  "CosmicVeteran", "LuckyTreble34", "Chant77", "TrueSweeper81", "GoldenTifo", "Substitute32", "FirstBaller77", "GoldenSubstitute", "Derby51", "LocalCaptain51",
+  "RowdyRivalry", "Substitute67", "LoneUltra52", "SilentDerby", "Offside9", "LocalPenalty3", "Crest88", "MightyOffside38", "Keeper77", "TacticalDerby20",
+  "RoyalHattrick", "Tifo8", "DrivingPitch18", "IronVolley", "Kickoff5", "EasternChant25", "Manager43", "DivingKeeper77", "ModernDefender", "Volley50",
+  "SouthernTackle83", "Nutmeg85", "SteelCrest93", "Manager42", "AzureRookie91", "MightyUltra", "Chant91", "RowdyStadium50", "MightyVeteran", "Striker3",
+  "FinalDerby78", "TrueBanner", "Penalty71", "MightyManager79", "IronDefender", "PureVeteran69", "CosmicTerrace", "Scout13", "LoyalDefender84", "IronTerrace",
+  "Legend49", "WildChant71", "LuckyWinger", "FreeKick52", "TrueBanner91", "LuckyOffside", "Hattrick85", "LoyalNutmeg67", "FirstWonderkid", "Tackle56",
+  "EasternVolley10", "RowdyStriker", "SouthernSubstitute62", "VintageAnchor", "Midfielder11", "LuckyStriker61", "SlidingHeader", "Wonderkid46", "ClassicScout50", "VintageBanner",
+  "Winger74", "LocalBanner48", "SlidingPenalty", "Winger11", "EasternMidfielder46", "FreeKick17", "FirstUltra60", "WesternCaptain", "Hattrick36", "ElectricWonderkid32",
+];
+
+// ── Deterministic RNG (so two friends in a match get identical hint options) ──
+function _hashStr(s) { let h = 2166136261 >>> 0; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+function _mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function _seededShuffle(arr, rng) { const a = arr.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+
+// ── Progression model ───────────────────────────────────────────────────────
+// Two intertwined systems:
+//   1) Rank Points (RP) — a cumulative score earned EVERY match (more for wins),
+//      shown after each game. The dopamine meter; never goes backwards.
+//   2) Tier / level — gated by BOTH matches played AND win rate, so the prestige
+//      ladder rewards skill + volume, not just grinding. Anchor (product spec):
+//      500 matches at >=80% win rate reaches Legendary.
+//   Tier is "peak-locked": once reached it never drops (a slump won't demote
+//   you), but you only PROMOTE when you meet the next tier's gates live — so you
+//   can't bank a high win rate early then dilute it to coast into Legendary.
+//
+//   NB: a single cumulative number can't enforce a *rate*, which is why tier is
+//   gate-based (matches + winRate) while RP is the separate visible score.
+const TIERS = [
+  { name: 'Academy Player',    minMatches: 0,   minWinRate: 0.00 },
+  { name: 'Upcoming Talent',   minMatches: 10,  minWinRate: 0.45 },
+  { name: 'First Team Player', minMatches: 50,  minWinRate: 0.55 },
+  { name: 'World Class',       minMatches: 150, minWinRate: 0.68 },
+  { name: 'Legendary',         minMatches: 500, minWinRate: 0.80 },
+];
+
+// RP per match: a result base + a small performance bonus from the in-match
+// score (youTotal/10, ~0–10). Wins dominate; a loss still earns a little.
+const RP = { win: 20, draw: 10, loss: 5 };
+function rpForMatch(result, matchScore) {
+  return (RP[result] || 0) + Math.round((matchScore || 0) / 10);
+}
+
+// Highest tier index whose matches AND win-rate gates are both satisfied.
+function tierIndexFor(played, won) {
+  const wr = played > 0 ? won / played : 0;
+  let idx = 0;
+  for (let i = 0; i < TIERS.length; i++) {
+    if (played >= TIERS[i].minMatches && wr >= TIERS[i].minWinRate) idx = i;
+  }
+  return idx;
+}
+
+// ── Level config ───────────────────────────────────────────────────────────
+// `difficulty` is which players the level draws from (matches the `difficulty`
+// field on each player doc: 'easy' | 'medium' | 'hard'). `null` = no filter
+// (Mixed pulls from the whole roster). The bot/timing knobs are unchanged.
+const LEVELS = {
+  easy:   { qs: 6,  label: 'Easy',   difficulty: 'easy',   botAccuracy: 0.50, botMinMs: 15000, botMaxMs: 40000 },
+  medium: { qs: 8,  label: 'Medium', difficulty: 'medium', botAccuracy: 0.65, botMinMs: 10000, botMaxMs: 30000 },
+  hard:   { qs: 10, label: 'Hard',   difficulty: 'hard',   botAccuracy: 0.80, botMinMs: 6000,  botMaxMs: 20000 },
+  mixed:  { qs: 8,  label: 'Mixed',  difficulty: null,     botAccuracy: 0.65, botMinMs: 10000, botMaxMs: 30000 },
+};
+
+// Build the player pool for a level: filter by difficulty, shuffle, take `qs`.
+// Falls back to the full roster if a bucket somehow comes back empty (e.g. data
+// not yet migrated with `difficulty`), so a match can always start.
+function poolForLevel(cfg) {
+  let src = STATE.allPlayers;
+  if (cfg.difficulty) {
+    const filtered = src.filter(p => p.difficulty === cfg.difficulty);
+    if (filtered.length >= cfg.qs) src = filtered;
+  }
+  return [...src].sort(() => Math.random() - 0.5).slice(0, cfg.qs);
+}
+const MATCH_SECS = 120; // 2 min total
+
+// How long a logged-in session is kept before we ask the user to sign in again.
+// Firebase keeps the session alive indefinitely; this is a friendly client-side
+// cap so it's "held for a while" but not literally forever.
+const SESSION_MAX_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
+
+// ── Crest color palette for text fallback ─────────────────────────────────
+const CREST_COLORS = ['#A50044','#DC052D','#C8102E','#034694','#6CABDD','#EF0107','#132257','#7A263A','#1B458F','#003399','#D4000D','#000000','#FF6600','#8B0000','#1a5276'];
+function colorForClub(name) {
+  let h = 0; for (const c of name) h = (h * 31 + c.charCodeAt(0)) & 0xffffff;
+  return CREST_COLORS[Math.abs(h) % CREST_COLORS.length];
+}
+function initials(name) { return name.replace(/^(FC|AC|SS|SL|AS|RC|RCD|CD|UD|CF)\s/i,'').split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase(); }
+
+// ── App state ──────────────────────────────────────────────────────────────
+const STATE = {
+  allPlayers: [],       // loaded from Firestore
+  uid: null,            // Firebase Auth uid once signed in (null = not signed in)
+  displayName: '',
+  photoURL: null,
+  gamesPlayed: 0,
+  gamesWon: 0,
+  mode: 'online',       // 'online' | 'friend'
+  lobbyUrl: '',
+  roomCode: null,        // active rooms/{code} doc id, friend mode only
+  roomRef: null,
+  roomUnsub: null,       // onSnapshot unsubscribe fn
+  isHost: false,
+  pendingRoomCode: null, // ?room=CODE seen in the URL on load, before login
+  opponentUid: null,
+  opponentName: '',
+  level: 'medium',
+  questions: [],        // array of player objects for this match
+  qIndex: 0,
+  answers: [],          // {pts, correct, skipped}
+  currentPts: 10,
+  hintLevel: 0,
+  selectedAnswer: null, // name string from suggest
+  timerInterval: null,
+  advanceTimer: null,   // auto-advance to next question after a submit
+  timerSecs: MATCH_SECS,
+  youTotal: 0,
+  botTotal: 0,
+  botName: '',
+  botTimers: [],        // setTimeout refs
+  rp: 0,                // cumulative Rank Points
+  gamesLost: 0,
+  gamesDrawn: 0,
+  tierRank: 0,          // peak tier index (0 = Academy … 4 = Legendary)
+  answered: false,
+};
+
+// ── Screen navigation ──────────────────────────────────────────────────────
+function show(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('on'));
+  document.getElementById('s-' + id).classList.add('on');
+  document.querySelectorAll('#dev-nav button').forEach(b => b.classList.toggle('active', b.dataset.s === id));
+}
+
+// ── Dev nav ────────────────────────────────────────────────────────────────
+const NAV_SCREENS = ['loading','onboard','login','splash','home','profile','level','matchmaking','lobby','game','result'];
+const nav = document.getElementById('dev-nav');
+NAV_SCREENS.forEach(s => {
+  const b = document.createElement('button');
+  b.textContent = s.charAt(0).toUpperCase() + s.slice(1);
+  b.dataset.s = s;
+  b.style.cssText = 'font-family:Inter;font-size:11px;font-weight:600;padding:7px 12px;border-radius:20px;border:1px solid var(--line);background:var(--ink2);color:var(--muted);cursor:pointer';
+  b.onclick = () => { show(s); if (s === 'onboard') App.obInit(); };
+  nav.appendChild(b);
+});
+
+// ── Clock ──────────────────────────────────────────────────────────────────
+function startClock() {
+  const el = document.getElementById('status-time');
+  const tick = () => { const n=new Date(); el.textContent=n.getHours()+':'+(n.getMinutes()+'').padStart(2,'0'); };
+  tick(); setInterval(tick, 10000);
+}
+
+// ── Firestore loader ──────────────────────────────────────────────────────
+async function loadPlayers() {
+  document.getElementById('load-msg').textContent = 'Loading players…';
+  try {
+    await new Promise((res, rej) => {
+      if (window._firebaseReady) return res();
+      window.addEventListener('firebaseReady', res, { once: true });
+      setTimeout(() => rej(new Error('Firebase timeout')), 8000);
+    });
+
+    document.getElementById('load-msg').textContent = 'Fetching players from Firestore…';
+    const snap = await window._fsGetDocs(window._fsCollection(window._db, 'players'));
+    STATE.allPlayers = [];
+    snap.forEach(doc => {
+      const d = doc.data();
+      // Only keep players with ≥2 clubs (should already be true, but double-check)
+      if (d.clubs && d.clubs.length >= 2) STATE.allPlayers.push(d);
+    });
+    document.getElementById('home-data-count').textContent = `${STATE.allPlayers.length} players loaded`;
+    document.getElementById('load-msg').textContent = `Loaded ${STATE.allPlayers.length} players`;
+    await delay(400);
+
+    const params = new URLSearchParams(location.search);
+    STATE.pendingRoomCode = params.get('room');
+    const wantsAuth = params.get('auth'); // 'login' | 'signup' deep-link from the landing page
+
+    // Auto-restore an existing Google session so a returning, signed-up user
+    // lands straight in the app (their profile + play options) instead of the
+    // login screen. Firebase persists the session; we just read it once.
+    let existingUser = null;
+    try {
+      existingUser = await new Promise(res => {
+        const off = window._onAuthStateChanged(window._auth, u => { off(); res(u); });
+      });
+    } catch (e) { /* auth not ready — fall through to the login screen */ }
+
+    // Enforce a sensible max session age: if the saved session is older than
+    // SESSION_MAX_MS, sign out and ask them to log in again; otherwise keep them
+    // signed in and refresh the clock.
+    if (existingUser && App._sessionExpired()) {
+      try { await window._signOut(window._auth); } catch (e) {}
+      existingUser = null;
+    }
+
+    if (existingUser) {
+      App._touchSession();
+      await App._restoreUser(existingUser);
+      if (STATE.pendingRoomCode) App.attemptJoinRoom(STATE.pendingRoomCode);
+      else show('home');
+    } else if (localStorage.getItem('gtcp_onboarded') || STATE.pendingRoomCode || wantsAuth) {
+      // Returning visitor, an invite link, or a "Log in / Sign up" click from the
+      // landing page → straight to login (skip the first-time instructions carousel).
+      show('login');
+    } else {
+      App.obIndex = 0;
+      show('onboard');
+      App.obInit();
+    }
+  } catch (e) {
+    console.error(e);
+    document.getElementById('load-msg').textContent = 'Could not connect to Firestore. Check console.';
+  }
+}
+
+// ── App actions ────────────────────────────────────────────────────────────
+const App = {
+  // Tear down any in-flight match/lobby/timers so we can leave a screen cleanly.
+  _resetMatchState() {
+    clearInterval(STATE.timerInterval);
+    if (App._clearAdvance) App._clearAdvance();
+    clearInterval(App._rpTimer);
+    const rs = document.getElementById('rankup-splash'); if (rs) rs.classList.remove('show');
+    STATE.botTimers.forEach(clearTimeout); STATE.botTimers = [];
+    if (STATE.roomUnsub) { STATE.roomUnsub(); STATE.roomUnsub = null; }
+    STATE.roomCode = null; STATE.roomRef = null; STATE.isHost = false;
+    STATE._friendMatchStarted = false; STATE.opponentUid = null; STATE.opponentName = '';
+    App._mmToken = (App._mmToken || 0) + 1;   // cancel any pending matchmaking timers
+  },
+  goHome() {
+    App._resetMatchState();
+    STATE.mode = 'online';
+    App.applyRank();
+    show('home');
+  },
+
+  // ── Session lifetime (keep users logged in for SESSION_MAX_MS) ──────────────
+  _touchSession() { try { localStorage.setItem('gtcp_session_at', String(Date.now())); } catch (e) {} },
+  _clearSession() { try { localStorage.removeItem('gtcp_session_at'); } catch (e) {} },
+  _sessionExpired() {
+    const t = parseInt(localStorage.getItem('gtcp_session_at') || '0', 10);
+    if (!t) return false;                 // no stamp yet (e.g. first run) → treat as valid
+    return (Date.now() - t) > SESSION_MAX_MS;
+  },
+  // Quit an in-progress match (forfeit) back to home, with a confirm.
+  quitGame() {
+    if (!confirm('Quit this match? Your progress in it will be lost.')) return;
+    App.goHome();
+  },
+
+  // ── Profile ────────────────────────────────────────────────────────────────
+  openProfile() { App.cancelName(); App.renderProfile(); App.loadHistory(); show('profile'); },
+
+  // Editable display name (unique handle, checked against the `usernames` collection)
+  _nameKey(s) { return (s || '').trim().toLowerCase().replace(/\//g, '').slice(0, 40); },
+  _cleanName(s) { return (s || '').replace(/\s+/g, ' ').trim().slice(0, 20); },
+  editName() {
+    document.getElementById('pf-name-view').style.display = 'none';
+    const ed = document.getElementById('pf-name-edit');
+    ed.style.display = 'block';
+    const inp = document.getElementById('pf-name-input');
+    inp.value = STATE.displayName || '';
+    document.getElementById('pf-name-msg').textContent = '';
+    inp.focus();
+  },
+  cancelName() {
+    const ed = document.getElementById('pf-name-edit'); if (ed) ed.style.display = 'none';
+    const v = document.getElementById('pf-name-view'); if (v) v.style.display = '';
+  },
+  async saveUsername() {
+    const inp = document.getElementById('pf-name-input');
+    const msg = document.getElementById('pf-name-msg');
+    const raw = App._cleanName(inp.value);
+    if (raw.length < 3) { msg.style.color = 'var(--coral)'; msg.textContent = 'Use at least 3 characters'; return; }
+    const newKey = App._nameKey(raw);
+    const oldName = STATE.displayName || '', oldKey = App._nameKey(oldName);
+    if (newKey === oldKey) { App.cancelName(); return; }   // only casing/space change → just keep
+    if (!STATE.uid) { msg.style.color = 'var(--coral)'; msg.textContent = 'Sign in first'; return; }
+    const saveBtn = document.getElementById('pf-name-save');
+    saveBtn.disabled = true; msg.style.color = 'var(--muted)'; msg.textContent = 'Checking availability…';
+    try {
+      const ref = window._fsDoc(window._db, 'usernames', newKey);
+      const snap = await window._fsGetDoc(ref);
+      if (snap.exists() && snap.data().uid !== STATE.uid) {
+        msg.style.color = 'var(--coral)'; msg.textContent = 'That name is taken — try another'; saveBtn.disabled = false; return;
+      }
+      if (!snap.exists()) await window._fsSetDoc(ref, { uid: STATE.uid });
+      // release the old handle (rules only allow deleting one you own)
+      if (oldKey && oldKey !== newKey) { window._fsDeleteDoc(window._fsDoc(window._db, 'usernames', oldKey)).catch(() => {}); }
+      await window._fsUpdateDoc(window._fsDoc(window._db, 'users', STATE.uid), {
+        displayName: raw, username: raw, updatedAt: window._fsServerTs(),
+      });
+      STATE.displayName = raw;
+      App.cancelName(); App.renderProfile();
+    } catch (e) {
+      console.error('Save name failed', e);
+      msg.style.color = 'var(--coral)'; msg.textContent = 'Could not save — try again';
+    } finally { saveBtn.disabled = false; }
+  },
+
+  // Match history (won/lost vs which opponent) from the `matches` collection
+  async loadHistory() {
+    const box = document.getElementById('pf-history');
+    if (!STATE.uid) { box.innerHTML = '<p class="sub" style="text-align:center">Sign in to see your history.</p>'; return; }
+    box.innerHTML = '<p class="sub" style="text-align:center">Loading…</p>';
+    try {
+      const q = window._fsQuery(
+        window._fsCollection(window._db, 'matches'),
+        window._fsWhere('participantUids', 'array-contains', STATE.uid),
+        window._fsLimit(40)
+      );
+      const snap = await window._fsGetDocs(q);
+      const rows = [];
+      snap.forEach(d => rows.push(d.data()));
+      rows.sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
+      const recent = rows.slice(0, 5);   // show only the last 5 games
+      if (!recent.length) { box.innerHTML = '<p class="sub" style="text-align:center">No games yet — play your first match!</p>'; return; }
+      box.innerHTML = recent.map(m => {
+        const me = (m.players && m.players[STATE.uid]) || {};
+        const result = me.result || (m.winner === STATE.uid ? 'win' : m.winner === 'draw' ? 'draw' : 'loss');
+        let oppName = 'Opponent', oppScore = null;
+        for (const k in (m.players || {})) {
+          if (k !== STATE.uid) { oppName = m.players[k].name || (m.players[k].isBot ? 'Bot' : 'Opponent'); oppScore = m.players[k].score; }
+        }
+        const tag = result === 'win' ? 'W' : result === 'loss' ? 'L' : 'D';
+        const score = (me.score != null && oppScore != null) ? `${me.score}–${oppScore}` : '';
+        const lvl = m.level ? m.level.charAt(0).toUpperCase() + m.level.slice(1) : '';
+        const esc = s => (s || '').toString().replace(/[<>&]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c]));
+        return `<div class="hrow">
+          <span class="hbadge ${result}">${tag}</span>
+          <span class="hopp">vs ${esc(oppName)}</span>
+          <span class="hscore">${score}</span>
+          <span class="hlvl">${lvl}</span>
+        </div>`;
+      }).join('');
+    } catch (e) { console.error('History load failed', e); box.innerHTML = '<p class="sub" style="text-align:center">Could not load history.</p>'; }
+  },
+  // Claim a unique handle derived from the Google email prefix when an account is created
+  async _claimInitialUsername(uid, email) {
+    let base = (email ? email.split('@')[0] : 'player').replace(/[^a-zA-Z0-9_.]/g, '').slice(0, 18) || 'player';
+    let candidate = base;
+    for (let i = 0; i < 5; i++) {
+      const key = App._nameKey(candidate);
+      try {
+        const ref = window._fsDoc(window._db, 'usernames', key);
+        const snap = await window._fsGetDoc(ref);
+        if (!snap.exists()) { await window._fsSetDoc(ref, { uid }); return candidate; }
+      } catch (e) { break; }
+      candidate = base + Math.floor(1000 + Math.random() * 9000);
+    }
+    return base;
+  },
+  renderProfile() {
+    const played = STATE.gamesPlayed || 0, won = STATE.gamesWon || 0;
+    const wr = played ? Math.round(won / played * 100) : 0;
+    const idx = STATE.tierRank || 0, tier = TIERS[idx], next = TIERS[idx + 1];
+    const icons = ['🥉','🥈','🥇','🏆','👑'];
+    document.getElementById('pf-name').textContent = STATE.displayName || 'Player';
+    const av = document.getElementById('pf-av');
+    if (STATE.photoURL) av.innerHTML = `<img src="${STATE.photoURL}" referrerpolicy="no-referrer" alt="">`;
+    else av.textContent = (STATE.displayName || 'P').trim().charAt(0).toUpperCase();
+    document.getElementById('pf-badge').textContent = icons[idx] || '🥉';
+    document.getElementById('pf-tier').textContent = tier.name;
+    document.getElementById('pf-tier2').textContent = tier.name;
+    document.getElementById('pf-rp').textContent = (STATE.rp || 0).toLocaleString();
+    document.getElementById('pf-rp2').textContent = `${(STATE.rp || 0).toLocaleString()} RP`;
+    document.getElementById('pf-played').textContent = played;
+    document.getElementById('pf-won').textContent = won;
+    document.getElementById('pf-winrate').textContent = wr + '%';
+    if (next) {
+      const matchesLeft = Math.max(0, next.minMatches - played);
+      const wrOk = played ? (won / played) >= next.minWinRate : false;
+      const pct = Math.min(100, Math.round(played / next.minMatches * 100));
+      document.getElementById('pf-bar').style.width = pct + '%';
+      document.getElementById('pf-next').innerHTML = matchesLeft > 0
+        ? `${matchesLeft} more matches${wrOk ? '' : ` & an ${Math.round(next.minWinRate*100)}%+ win rate`} to <b style="color:var(--gold)">${next.name}</b>`
+        : `Lift your win rate to ${Math.round(next.minWinRate*100)}%+ to reach <b style="color:var(--gold)">${next.name}</b>`;
+    } else {
+      document.getElementById('pf-bar').style.width = '100%';
+      document.getElementById('pf-next').textContent = 'Legendary — maximum rank reached!';
+    }
+  },
+  logout() {
+    App._clearSession();
+    try { if (window._signOut && window._auth) window._signOut(window._auth); } catch (e) {}
+    Object.assign(STATE, { uid: null, photoURL: null, rp: 0, gamesPlayed: 0, gamesWon: 0, gamesLost: 0, gamesDrawn: 0, tierRank: 0 });
+    show('login');
+  },
+  // Load a signed-in user's profile into STATE (shared by fresh login + auto-restore)
+  async _restoreUser(user) {
+    STATE.uid = user.uid;
+    STATE.displayName = user.displayName || 'Player';
+    STATE.photoURL = user.photoURL || null;
+    try {
+      const userRef = window._fsDoc(window._db, 'users', user.uid);
+      const snap = await window._fsGetDoc(userRef);
+      if (snap.exists()) {
+        const d = snap.data();
+        STATE.rp = d.rp ?? d.xp ?? 0;
+        STATE.gamesPlayed = d.gamesPlayed || 0;
+        STATE.gamesWon = d.gamesWon || 0;
+        STATE.gamesLost = d.gamesLost || 0;
+        STATE.gamesDrawn = d.gamesDrawn || 0;
+        STATE.tierRank = d.tierRank ?? tierIndexFor(STATE.gamesPlayed, STATE.gamesWon);
+        STATE.displayName = d.username || d.displayName || STATE.displayName;   // keep their chosen name
+        window._fsUpdateDoc(userRef, {
+          email: user.email || null,
+          photoURL: STATE.photoURL, lastSeenAt: window._fsServerTs(),
+        }).catch(() => {});
+      } else {
+        STATE.displayName = await App._claimInitialUsername(user.uid, user.email);
+        await window._fsSetDoc(userRef, {
+          displayName: STATE.displayName, username: STATE.displayName, email: user.email || null, photoURL: STATE.photoURL,
+          provider: 'google', rp: 0, gamesPlayed: 0, gamesWon: 0, gamesLost: 0, gamesDrawn: 0,
+          tier: TIERS[0].name, tierRank: 0, marketingConsent: false,
+          createdAt: window._fsServerTs(), lastSeenAt: window._fsServerTs(),
+        });
+      }
+    } catch (e) { console.error('Profile restore failed', e); }
+    App.applyRank();
+  },
+  cancelLobby() { App.goHome(); },
+  goLevel(mode) {
+    App._resetMatchState();           // start fresh — clear any prior match/lobby
+    STATE.mode = mode || 'online';
+    document.getElementById('level-cta').textContent = STATE.mode === 'friend' ? 'Create lobby' : 'Find a match';
+    show('level');
+  },
+
+  // ── Onboarding carousel: auto-advances every 3s, draggable/scrollable by
+  // hand (which pauses auto-advance), single "Let's go" CTA exits straight
+  // to login regardless of which slide is showing. Shown once ever.
+  obIndex: 0,
+  obTimer: null,
+  obInit() {
+    const car = document.getElementById('ob-carousel');
+    const slides = car.querySelectorAll('.ob-slide').length;
+    App.obRenderDots();
+    clearInterval(App.obTimer);
+    App.obTimer = setInterval(() => {
+      App.obIndex = (App.obIndex + 1) % slides;
+      car.scrollTo({ left: car.clientWidth * App.obIndex, behavior: 'smooth' });
+    }, 3000);
+    // Manual scroll/swipe: keep dots synced, and restart the auto-advance clock
+    let scrollDebounce;
+    car.onscroll = () => {
+      clearTimeout(scrollDebounce);
+      scrollDebounce = setTimeout(() => {
+        App.obIndex = Math.round(car.scrollLeft / car.clientWidth);
+        App.obRenderDots();
+      }, 80);
+    };
+  },
+  obRenderDots() {
+    const dots = document.getElementById('ob-dots');
+    const total = document.querySelectorAll('.ob-slide').length;
+    dots.innerHTML = '';
+    for (let i = 0; i < total; i++) {
+      const d = document.createElement('span');
+      d.className = 'd' + (i === App.obIndex ? ' on' : '');
+      dots.appendChild(d);
+    }
+  },
+  obFinish() {
+    clearInterval(App.obTimer);
+    localStorage.setItem('gtcp_onboarded', '1');
+    show('login');
+  },
+
+  // ── Auth: real Google sign-in, backed by a Firestore `users/{uid}` doc so
+  // rank/record survive uninstall+reinstall (keyed by the stable Google uid,
+  // not anything device-local).
+  async loginWithGoogle() {
+    const btn = document.getElementById('google-btn');
+    const prevLabel = btn.innerHTML;
+    btn.disabled = true;
+    btn.innerHTML = '<span style="font-weight:800;font-size:18px">G</span> Signing in…';
+    try {
+      const result = await window._signInWithPopup(window._auth, window._googleProvider);
+      const user = result.user;
+      STATE.uid = user.uid;
+      STATE.displayName = user.displayName || 'Player';
+      STATE.photoURL = user.photoURL || null;
+      App._touchSession();   // start/refresh the session clock
+
+      const userRef = window._fsDoc(window._db, 'users', user.uid);
+      const snap = await window._fsGetDoc(userRef);
+
+      if (snap.exists()) {
+        const d = snap.data();
+        STATE.rp = d.rp ?? d.xp ?? 0;          // migrate legacy `xp` → `rp`
+        STATE.gamesPlayed = d.gamesPlayed || 0;
+        STATE.gamesWon = d.gamesWon || 0;
+        STATE.gamesLost = d.gamesLost || 0;
+        STATE.gamesDrawn = d.gamesDrawn || 0;
+        STATE.tierRank = d.tierRank ?? tierIndexFor(STATE.gamesPlayed, STATE.gamesWon);
+        STATE.displayName = d.username || d.displayName || STATE.displayName;   // keep their chosen name
+        // refresh identity fields each sign-in (email held per PRD §3.1) —
+        // do NOT overwrite the user's chosen displayName/username here.
+        await window._fsUpdateDoc(userRef, {
+          email: user.email || null,
+          photoURL: user.photoURL || null,
+          lastSeenAt: window._fsServerTs(),
+        });
+        App.applyRank();
+        if (STATE.pendingRoomCode) App.attemptJoinRoom(STATE.pendingRoomCode);
+        else show('home');
+      } else {
+        // Brand-new account → default the name to a unique handle from the email
+        // prefix (e.g. ranjak2@gmail.com → "ranjak2"), editable later in Profile.
+        STATE.displayName = await App._claimInitialUsername(user.uid, user.email);
+        await window._fsSetDoc(userRef, {
+          displayName: STATE.displayName,
+          username: STATE.displayName,
+          email: user.email || null,
+          photoURL: user.photoURL || null,
+          provider: 'google',
+          rp: 0, gamesPlayed: 0, gamesWon: 0, gamesLost: 0, gamesDrawn: 0,
+          tier: TIERS[0].name, tierRank: 0,
+          marketingConsent: false,
+          createdAt: window._fsServerTs(),
+          lastSeenAt: window._fsServerTs(),
+        });
+        STATE.rp = 0; STATE.gamesPlayed = 0; STATE.gamesWon = 0;
+        STATE.gamesLost = 0; STATE.gamesDrawn = 0; STATE.tierRank = 0;
+        App.applyRank();
+        if (STATE.pendingRoomCode) App.attemptJoinRoom(STATE.pendingRoomCode);
+        else show('splash');
+      }
+    } catch (e) {
+      console.error('Google sign-in failed', e);
+      alert('Google sign-in failed — check the console (popup blocked, or localhost not in Firebase Console → Authentication → Settings → Authorized domains).');
+    } finally {
+      btn.disabled = false;
+      btn.innerHTML = prevLabel;
+    }
+  },
+  splashDone() { show('home'); },
+  applyRank() {
+    const idx = STATE.tierRank || 0;
+    document.getElementById('home-rank').textContent = TIERS[idx].name;
+    const hb = document.getElementById('home-badge');
+    if (hb) hb.textContent = ['🥉','🥈','🥇','🏆','👑'][idx] || '🥉';
+    App.renderHomeStats();
+  },
+  // Fill the home "Your form" strip from the player's record
+  renderHomeStats() {
+    const set = (id, v) => { const e = document.getElementById(id); if (e) e.textContent = v; };
+    const played = STATE.gamesPlayed || 0, won = STATE.gamesWon || 0;
+    const wr = played ? Math.round(won / played * 100) : 0;
+    const idx = STATE.tierRank || 0, tier = TIERS[idx], next = TIERS[idx + 1];
+    set('hs-rp', (STATE.rp || 0).toLocaleString());
+    set('hs-played', played);
+    set('hs-win', wr + '%');
+    set('hs-tier', tier.name);
+    const bar = document.getElementById('hs-bar');
+    if (next) {
+      const left = Math.max(0, next.minMatches - played);
+      const wrOk = played ? (won / played) >= next.minWinRate : false;
+      if (bar) bar.style.width = Math.min(100, Math.round(played / next.minMatches * 100)) + '%';
+      set('hs-next', left > 0 ? `${left} more${wrOk ? '' : ` · ${Math.round(next.minWinRate * 100)}%+`} to ${next.name}` : `Lift win rate for ${next.name}`);
+    } else { if (bar) bar.style.width = '100%'; set('hs-next', 'Max rank reached'); }
+  },
+
+  selLevel(el, lvl) {
+    document.querySelectorAll('.lvl').forEach(l => l.classList.remove('sel'));
+    el.classList.add('sel');
+    STATE.level = lvl;
+  },
+
+  confirmLevel() {
+    if (STATE.mode === 'friend') App.goLobby();
+    else App.goMatchmaking();
+  },
+
+  // ── Friend lobby — real Firestore room, not simulated ───────────────────
+  // rooms/{code}: { hostUid, hostName, level, qs, questionIds, status, players }
+  // players: { [uid]: { name, score, isHost, joinedAt } }
+  // status: 'waiting' (joinable) → 'started' (locked, link no longer joins) → 'finished'
+  genRoomCode() {
+    return Math.random().toString(36).slice(2, 8).toUpperCase();
+  },
+
+  async goLobby() {
+    const cfg = LEVELS[STATE.level];
+    const code = App.genRoomCode();
+    const pool = poolForLevel(cfg);
+    const questionIds = pool.map(p => p.qid);
+
+    STATE.roomCode = code;
+    STATE.isHost = true;
+    STATE.roomRef = window._fsDoc(window._db, 'rooms', code);
+    STATE.opponentUid = null;
+    STATE.opponentName = '';
+
+    await window._fsSetDoc(STATE.roomRef, {
+      hostUid: STATE.uid,
+      level: STATE.level,
+      qs: cfg.qs,
+      questionIds,
+      status: 'waiting',
+      createdAt: window._fsServerTs(),
+      players: {
+        [STATE.uid]: { name: STATE.displayName || 'You', score: 0, isHost: true, joinedAt: Date.now() },
+      },
+    });
+
+    // Invite link points at the public landing page (not the game directly), so a
+    // friend opening it sees the "you've been invited — log in to join" message
+    // before being taken into the match.
+    // Path-aware so friend invites work wherever this page is hosted
+    // (e.g. avnishranjak.com/football-quiz/), not just at the site root.
+    STATE.lobbyUrl = `${location.origin}${location.pathname}?room=${code}`;
+    document.getElementById('lobby-url').textContent = STATE.lobbyUrl.replace(/^https?:\/\//, '');
+    document.getElementById('lobby-meta').textContent = `${cfg.label} · ${cfg.qs} questions · 2:00`;
+    document.getElementById('lobby-start').disabled = true;
+    document.getElementById('lobby-start').style.display = '';
+    document.getElementById('lobby-wait').textContent = 'Waiting for a friend to join…';
+    show('lobby');
+    App.subscribeToRoom();
+  },
+
+  // Called after login when the page was opened via a ?room=CODE invite link.
+  async attemptJoinRoom(code) {
+    const roomRef = window._fsDoc(window._db, 'rooms', code);
+    const snap = await window._fsGetDoc(roomRef);
+    if (!snap.exists()) {
+      alert("That game link doesn't exist anymore.");
+      show('home');
+      return;
+    }
+    const data = snap.data();
+    if (data.status !== 'waiting') {
+      alert('This game has already started — ask your friend for a new link.');
+      show('home');
+      return;
+    }
+    if (data.players && data.players[STATE.uid]) {
+      // Already in this room (e.g. refreshed the page) — just rejoin the view.
+    } else {
+      await window._fsUpdateDoc(roomRef, {
+        [`players.${STATE.uid}`]: { name: STATE.displayName || 'Player', score: 0, isHost: false, joinedAt: Date.now() },
+      });
+    }
+
+    STATE.roomCode = code;
+    STATE.roomRef = roomRef;
+    STATE.isHost = false;
+    STATE.level = data.level;
+    STATE.mode = 'friend';
+
+    const cfg = LEVELS[STATE.level];
+    document.getElementById('lobby-url').textContent = STATE.lobbyUrl ? STATE.lobbyUrl.replace(/^https?:\/\//, '') : `Room ${code}`;
+    document.getElementById('lobby-meta').textContent = `${cfg.label} · ${cfg.qs} questions · 2:00`;
+    document.getElementById('lobby-start').style.display = 'none';
+    document.getElementById('lobby-wait').textContent = 'Waiting for the host to start the game…';
+    show('lobby');
+    App.subscribeToRoom();
+  },
+
+  subscribeToRoom() {
+    if (STATE.roomUnsub) STATE.roomUnsub();
+    STATE.roomUnsub = window._fsOnSnapshot(STATE.roomRef, (snap) => {
+      if (!snap.exists()) return;
+      const data = snap.data();
+      App.renderLobby(data);
+
+      if (data.status === 'started' && !STATE._friendMatchStarted) {
+        STATE._friendMatchStarted = true;
+        App.startFriendMatch(data);
+      }
+    });
+  },
+
+  renderLobby(data) {
+    const players = data.players || {};
+    const entries = Object.entries(players);
+    const list = document.getElementById('lobby-list');
+    list.innerHTML = entries.map(([uid, p]) => `
+      <div class="lobby-row ${uid === STATE.uid ? 'you' : ''}">
+        <span class="lp-av">${(p.name || '?').slice(0,2).toUpperCase()}</span>
+        <span class="lp-name">${p.name}${uid === STATE.uid ? ' (you)' : ''}${p.isHost ? ' · host' : ''}</span>
+        <span class="lp-status">Ready</span>
+      </div>`).join('');
+
+    if (STATE.isHost) {
+      const guestJoined = entries.length > 1;
+      document.getElementById('lobby-start').disabled = !guestJoined;
+      document.getElementById('lobby-wait').textContent = guestJoined
+        ? 'Everyone\'s in — start whenever you\'re ready.'
+        : 'Waiting for a friend to join…';
+      // track the first non-host player as "the opponent" for the 1v1 scoreboard
+      const guest = entries.find(([uid]) => uid !== STATE.uid);
+      if (guest) { STATE.opponentUid = guest[0]; STATE.opponentName = guest[1].name; }
+    } else {
+      const host = entries.find(([, p]) => p.isHost);
+      if (host) { STATE.opponentUid = host[0]; STATE.opponentName = host[1].name; }
+    }
+  },
+
+  async startMatchAsHost() {
+    if (!STATE.roomRef) return;
+    await window._fsUpdateDoc(STATE.roomRef, { status: 'started' });
+    // The host's own onSnapshot callback will fire and call startFriendMatch.
+  },
+
+  copyLobbyLink() {
+    navigator.clipboard?.writeText(STATE.lobbyUrl).then(() => {
+      const btn = document.getElementById('lobby-copy');
+      const prev = btn.textContent;
+      btn.textContent = 'Copied!';
+      setTimeout(() => btn.textContent = prev, 1500);
+    });
+  },
+  shareLobbyLink() {
+    const text = `Play Guess the Career Path with me! ${STATE.lobbyUrl}`;
+    if (navigator.share) {
+      navigator.share({ title: 'Guess the Career Path', text, url: STATE.lobbyUrl }).catch(() => {});
+    } else {
+      window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank');
+    }
+  },
+
+  goMatchmaking() {
+    const cfg = LEVELS[STATE.level];
+    const myToken = App._mmToken = (App._mmToken || 0) + 1;   // cancel token
+    STATE.botName = BOT_NAMES[Math.floor(Math.random() * BOT_NAMES.length)];
+    document.getElementById('mm-title').innerHTML = 'Finding an<br>opponent…';
+    document.getElementById('mm-opp').textContent = '?';
+    document.getElementById('mm-opp').style.borderColor = 'var(--coral)';
+    document.getElementById('mm-sub').textContent = `${Math.floor(1800+Math.random()*1000).toLocaleString()} players online`;
+    show('matchmaking');
+
+    // Simulate matchmaking: found after 2–4s. Abort if the user cancelled (back home).
+    delay(2000 + Math.random() * 2000).then(() => {
+      if (App._mmToken !== myToken) return;
+      document.getElementById('mm-title').innerHTML = 'Opponent<br>found!';
+      document.getElementById('mm-opp').textContent = STATE.botName.slice(0,6);
+      document.getElementById('mm-opp').style.borderColor = 'var(--pitch)';
+      document.getElementById('mm-sub').textContent = `${cfg.label} · ${cfg.qs} questions · 2:00`;
+      return delay(1200);
+    }).then(() => { if (App._mmToken === myToken) App.startMatch(); });
+  },
+
+  startMatch() {
+    const cfg = LEVELS[STATE.level];
+    // Pick random players for this match, drawn from this level's difficulty bucket
+    const pool = poolForLevel(cfg);
+    STATE.questions = pool;
+    STATE.qIndex = 0;
+    App._initAnswers();
+    STATE.youTotal = 0;
+    STATE.botTotal = 0;
+    STATE.timerSecs = MATCH_SECS;
+    STATE.botTimers.forEach(clearTimeout);
+    STATE.botTimers = [];
+
+    // Kick off bot answers for every question
+    for (let i = 0; i < cfg.qs; i++) {
+      const answerDelay = (cfg.botMinMs + Math.random() * (cfg.botMaxMs - cfg.botMinMs));
+      const t = setTimeout(() => App._botAnswer(i), answerDelay);
+      STATE.botTimers.push(t);
+    }
+
+    document.getElementById('g-bot-name').textContent = STATE.botName;
+    document.getElementById('r-bot-av').textContent = STATE.botName.slice(0,4);
+    this._renderQuestion();
+    show('game');
+    this._startTimer();
+  },
+
+  // ── Friend match: same screen/engine as bot mode, but the "bot" score
+  // comes from a live Firestore listener on the room doc instead of a timer.
+  startFriendMatch(roomData) {
+    const cfg = LEVELS[STATE.level];
+    STATE.questions = roomData.questionIds
+      .map(qid => STATE.allPlayers.find(p => p.qid === qid))
+      .filter(Boolean);
+    STATE.qIndex = 0;
+    App._initAnswers();
+    STATE.youTotal = 0;
+    STATE.botTotal = 0;
+    STATE.timerSecs = MATCH_SECS;
+    STATE.botTimers.forEach(clearTimeout);
+    STATE.botTimers = [];
+
+    document.getElementById('g-bot-name').textContent = STATE.opponentName || 'Friend';
+    document.getElementById('r-bot-av').textContent = (STATE.opponentName || 'FR').slice(0,4);
+
+    // Live opponent score during the match
+    if (STATE.roomUnsub) STATE.roomUnsub();
+    STATE.roomUnsub = window._fsOnSnapshot(STATE.roomRef, (snap) => {
+      if (!snap.exists()) return;
+      const players = snap.data().players || {};
+      const opp = STATE.opponentUid && players[STATE.opponentUid];
+      if (opp) {
+        STATE.botTotal = opp.score || 0;
+        document.getElementById('g-bot-total').textContent = STATE.botTotal;
+      }
+    });
+
+    this._renderQuestion();
+    show('game');
+    this._startTimer();
+  },
+
+  _botAnswer(qIndex) {
+    const cfg = LEVELS[STATE.level];
+    const correct = Math.random() < cfg.botAccuracy;
+    const pts = correct ? Math.floor(2 + Math.random() * 9) : 0;
+    STATE.botTotal += pts;
+    document.getElementById('g-bot-total').textContent = STATE.botTotal;
+    document.getElementById('g-bot-status').textContent =
+      correct ? `${STATE.botName} got one! +${pts}` : `${STATE.botName} missed one`;
+    setTimeout(() => {
+      if (document.getElementById('g-bot-status').textContent.includes(STATE.botName))
+        document.getElementById('g-bot-status').textContent = '';
+    }, 2500);
+  },
+
+  _renderQuestion() {
+    const p = STATE.questions[STATE.qIndex];
+    const cfg = LEVELS[STATE.level];
+
+    const LADDER = [10, 8, 6, 2];
+    const a = STATE.answers[STATE.qIndex] ||
+      (STATE.answers[STATE.qIndex] = { answered:false, correct:false, pts:0, given:null, hintLevel:0 });
+    STATE.hintLevel = a.hintLevel || 0;
+    STATE.currentPts = LADDER[STATE.hintLevel];
+    STATE.selectedAnswer = a.given || null;
+    STATE.answered = a.answered;
+
+    document.getElementById('g-qcount').textContent = `Q ${STATE.qIndex+1} / ${STATE.questions.length}`;
+    document.getElementById('g-pts').textContent = STATE.currentPts;
+    document.getElementById('g-you-total').textContent = STATE.youTotal;
+
+    // Hint buttons get re-synced after the path renders (see _syncHintButtons)
+    // Reset reveals
+    const rev = document.getElementById('g-reveal');
+    rev.innerHTML = ''; rev.classList.remove('show');
+
+    // Restore the search input to any answer already given for this question
+    document.getElementById('g-search').value = a.given || '';
+    document.getElementById('g-suggest').innerHTML = '';
+    document.getElementById('g-suggest').classList.remove('show');
+    document.getElementById('g-search-area').style.display = '';
+
+    // Render the career path as a SNAKE: rows of 3, alternating direction,
+    // turning down at the edge. Connectors flow inline (no measured/absolute
+    // positioning) so the layout can't misalign however many clubs there are;
+    // the box scrolls vertically when there are more rows than fit.
+    const clubs = p.clubs.slice(0, 8);
+    const PER_ROW = 3;
+
+    const nodeHtml = (c, globalIdx) => {
+      const hasImg = c.crest && c.crest.startsWith('http');
+      const bg     = colorForClub(c.name || 'Club');
+      const mono   = initials(c.name || '?');
+      const crestHtml = hasImg
+        ? `<img src="${c.crest}" alt="${c.name}" onerror="this.parentNode.innerHTML='<span>${mono}</span>';this.parentNode.style.background='${bg}'">`
+        : `<span>${mono}</span>`;
+      const style = hasImg ? '' : `style="background:${bg}"`;
+      const years = [c.start, c.end].filter(Boolean).join('–');
+      return `
+        <div class="node">
+          <div class="crest-wrap" ${style}>${crestHtml}</div>
+          <div class="club">${c.name || '?'}</div>
+          <div class="yrs" id="yrs-${globalIdx}">${years || ' '}</div>
+          <div class="apps" id="apps-${globalIdx}">${c.apps ? c.apps + ' apps' : ' '}</div>
+        </div>`;
+    };
+
+    // chunk into rows of PER_ROW
+    const rows = [];
+    for (let i = 0; i < clubs.length; i += PER_ROW) rows.push(clubs.slice(i, i + PER_ROW));
+
+    let html = '<div class="snake">';
+    rows.forEach((row, r) => {
+      const rev = r % 2 === 1;                 // odd rows flow right→left
+      const arrow = rev ? '‹' : '›';
+      html += `<div class="snake-row${rev ? ' rev' : ''}">`;
+      row.forEach((c, j) => {
+        html += nodeHtml(c, r * PER_ROW + j);
+        if (j < row.length - 1) html += `<div class="h-conn">${arrow}</div>`;
+      });
+      html += '</div>';
+      // turn-down connector to the next row, on the side the snake turns
+      if (r < rows.length - 1) {
+        const side = rev ? 'left' : 'right';   // L→R rows turn down on the right
+        html += `<div class="snake-turn ${side}"><div class="v">↓</div></div>`;
+      }
+    });
+    html += '</div>';
+
+    const pathEl = document.getElementById('g-path');
+    pathEl.innerHTML = html;
+    pathEl.scrollTop = 0;
+
+    // Re-apply any hints already taken on this question, sync hint buttons,
+    // restore the result line, and refresh the progress dots + nav arrows.
+    for (let n = 1; n <= STATE.hintLevel; n++) App._revealHint(n, p);
+    App._syncHintButtons();
+    App._showResult(STATE.qIndex);
+    App.renderDots();
+    App._navState();
+    App._applyLock();
+  },
+
+  // Lock the answer controls when revisiting an already-answered question:
+  // the input, Submit, hints and options all disable, so the question can be
+  // reviewed but not re-answered (its score is final).
+  _applyLock() {
+    const locked = !!(STATE.answers[STATE.qIndex] && STATE.answers[STATE.qIndex].answered);
+    const search = document.getElementById('g-search');
+    const submit = document.getElementById('g-submit');
+    if (search) search.disabled = locked;
+    if (submit) { submit.disabled = locked; submit.textContent = locked ? 'Answered' : 'Submit'; }
+    if (locked) {
+      [1,2,3].forEach(n => { const el = document.getElementById('h-' + n); if (el) el.disabled = true; });
+      const sg = document.getElementById('g-suggest'); if (sg) sg.classList.remove('show');
+    }
+    document.querySelectorAll('.opt-btn').forEach(b => { b.disabled = locked; });
+  },
+
+  _initAnswers() {
+    STATE.answers = STATE.questions.map(() => ({ answered:false, correct:false, pts:0, given:null, hintLevel:0 }));
+  },
+  _syncHintButtons() {
+    [1,2,3].forEach(n => {
+      const el = document.getElementById('h-' + n);
+      el.classList.toggle('used', n <= STATE.hintLevel);
+      el.disabled = n !== STATE.hintLevel + 1;   // only the next hint is takeable
+    });
+  },
+  // Reveal a hint's content in the DOM (no state change — used on render + on useHint)
+  _revealHint(n, p) {
+    const rev = document.getElementById('g-reveal');
+    if (n === 1) {
+      document.querySelectorAll('[id^="apps-"]').forEach(el => el.classList.add('show'));
+      document.querySelectorAll('[id^="yrs-"]').forEach(el => el.classList.add('show'));
+    } else if (n === 2) {
+      rev.classList.add('show');
+      rev.insertAdjacentHTML('beforeend', `<div class="reveal-facts">
+          <div class="fact"><span class="fl">Nationality</span><span class="fv">${p.nationality || 'Unknown'}</span></div>
+          <div class="fact"><span class="fl">Position</span><span class="fv">${p.position || 'Unknown'}</span></div>
+        </div>`);
+    } else if (n === 3) {
+      rev.classList.add('show');
+      const correct = p.name;
+      const rng = _mulberry32(_hashStr('opts:' + p.qid));
+      const others = STATE.allPlayers.filter(x => x.name && x.name !== correct).map(x => x.name).sort();
+      const wrongs = _seededShuffle(others, rng).slice(0, 3);
+      const opts = _seededShuffle([...wrongs, correct], rng);
+      rev.insertAdjacentHTML('beforeend', `<div class="reveal-label">Pick the answer</div><div class="reveal-opts">` +
+        opts.map(o => `<button class="opt-btn" onclick="App.pickOption(this,'${o.replace(/'/g, "\\'")}')">${o}</button>`).join('') + `</div>`);
+      // re-highlight a previously chosen option
+      if (STATE.selectedAnswer) document.querySelectorAll('.opt-btn').forEach(b => { if (b.textContent === STATE.selectedAnswer) b.classList.add('sel'); });
+    }
+  },
+
+  // Points ladder by hints taken: 0→10, 1→8, 2→6, 3→2. Per-question.
+  useHint(n) {
+    // No new hints on an already-answered (locked) question
+    if (STATE.answers[STATE.qIndex] && STATE.answers[STATE.qIndex].answered) return;
+    // Hints must be taken in order; ignore out-of-sequence taps
+    if (n !== STATE.hintLevel + 1) return;
+    STATE.hintLevel = n;
+    if (STATE.answers[STATE.qIndex]) STATE.answers[STATE.qIndex].hintLevel = n;
+
+    const LADDER = [10, 8, 6, 2];
+    STATE.currentPts = LADDER[n];
+    document.getElementById('g-pts').textContent = STATE.currentPts;
+
+    App._revealHint(n, STATE.questions[STATE.qIndex]);
+    App._syncHintButtons();
+  },
+
+  // Tap a multiple-choice option (hint 3): highlight it and load it as the answer
+  pickOption(btn, name) {
+    if (STATE.answers[STATE.qIndex] && STATE.answers[STATE.qIndex].answered) return;
+    document.querySelectorAll('.opt-btn').forEach(b => b.classList.remove('sel'));
+    btn.classList.add('sel');
+    document.getElementById('g-search').value = name;
+    STATE.selectedAnswer = name;
+  },
+
+  _buildSuggestions(query) {
+    if (!query || query.length < 2) return [];
+    return STATE.allPlayers
+      .map(p => ({ name: p.name, score: fuzzyScore(query, p.name) }))
+      .filter(x => x.score > 0)
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 5);
+  },
+
+  submitAnswer() {
+    const i = STATE.qIndex;
+    // Once a question is answered it's locked — you can revisit it to see the
+    // result, but the answer (and the score) can't be changed.
+    if (STATE.answers[i] && STATE.answers[i].answered) return;
+    const input = document.getElementById('g-search').value.trim();
+    const answer = STATE.selectedAnswer || input;
+    if (!answer) return;
+    const p = STATE.questions[i];
+    const correct = p.name.toLowerCase() === answer.toLowerCase() ||
+                    (p.aliases||[]).some(al => al.toLowerCase() === answer.toLowerCase()) ||
+                    fuzzyScore(answer, p.name) >= 800;
+    const a = STATE.answers[i];
+    a.answered = true; a.correct = correct; a.given = answer; a.hintLevel = STATE.hintLevel;
+    a.pts = correct ? STATE.currentPts : 0;
+    document.getElementById('g-suggest').classList.remove('show');
+    App._recomputeTotal();
+    App._showResult(i);
+    App.renderDots();
+
+    // Auto-advance to the next question after a short pause so the player sees
+    // the result first. Cancelled if they navigate or change the answer.
+    App._clearAdvance();
+    STATE.advanceTimer = setTimeout(function () {
+      STATE.advanceTimer = null;
+      if (STATE.qIndex < STATE.questions.length - 1) App.nextQuestion();
+      else if (STATE.answers.every(function (x) { return x && x.answered; })) App.finishMatch();
+    }, 1700);
+  },
+
+  _clearAdvance() { if (STATE.advanceTimer) { clearTimeout(STATE.advanceTimer); STATE.advanceTimer = null; } },
+
+  // Total = sum of every question's points (recomputed so changing an answer works)
+  _recomputeTotal() {
+    STATE.youTotal = STATE.answers.reduce((s, a) => s + ((a && a.pts) || 0), 0);
+    document.getElementById('g-you-total').textContent = STATE.youTotal;
+    if (STATE.mode === 'friend' && STATE.roomRef) {
+      window._fsUpdateDoc(STATE.roomRef, { [`players.${STATE.uid}.score`]: STATE.youTotal }).catch(() => {});
+    }
+  },
+
+  _showResult(i) {
+    const a = STATE.answers[i];
+    const el = document.getElementById('g-result');
+    if (!a || !a.answered) { el.style.display = 'none'; el.className = 'g-result'; el.innerHTML = ''; return; }
+    el.style.display = 'block';
+    if (a.correct) { el.className = 'g-result correct'; el.innerHTML = `✅ Correct — +${a.pts} pts · next question…`; }
+    else { el.className = 'g-result wrong'; el.innerHTML = `❌ Wrong — it was <b>${STATE.questions[i].name}</b> · next question…`; }
+  },
+
+  // Progress dots: green=correct, red=wrong, blank=unanswered. Tap to jump.
+  renderDots() {
+    const box = document.getElementById('g-qdots');
+    if (!box) return;
+    box.innerHTML = STATE.answers.map((a, i) => {
+      const cls = a && a.answered ? (a.correct ? 'correct' : 'wrong') : '';
+      const cur = i === STATE.qIndex ? ' current' : '';
+      return `<button class="qdot ${cls}${cur}" onclick="App.jumpTo(${i})">${i + 1}</button>`;
+    }).join('');
+  },
+  _navState() {
+    const prev = document.getElementById('g-prev'), next = document.getElementById('g-next');
+    if (prev) prev.disabled = STATE.qIndex <= 0;
+    if (next) next.disabled = STATE.qIndex >= STATE.questions.length - 1;
+  },
+  jumpTo(i) {
+    if (i < 0 || i >= STATE.questions.length || i === STATE.qIndex) return;
+    App._clearAdvance();
+    STATE.qIndex = i;
+    this._renderQuestion();
+  },
+  prevQuestion() { App._clearAdvance(); if (STATE.qIndex > 0) { STATE.qIndex--; this._renderQuestion(); } },
+  nextQuestion() { App._clearAdvance(); if (STATE.qIndex < STATE.questions.length - 1) { STATE.qIndex++; this._renderQuestion(); } },
+
+  finishMatch() {
+    const unanswered = STATE.answers.filter(a => !a || !a.answered).length;
+    if (unanswered > 0 && !confirm(`You still have ${unanswered} unanswered question${unanswered > 1 ? 's' : ''}. Finish the match anyway?`)) return;
+    this._endMatch();
+  },
+
+  _startTimer() {
+    clearInterval(STATE.timerInterval);
+    STATE.timerSecs = MATCH_SECS;
+    const el = document.getElementById('g-timer');
+    STATE.timerInterval = setInterval(() => {
+      STATE.timerSecs--;
+      const m = Math.floor(STATE.timerSecs / 60);
+      const s = STATE.timerSecs % 60;
+      el.textContent = `⏱ ${m}:${(s+'').padStart(2,'0')}`;
+      el.className = 'timer ' + (STATE.timerSecs > 60 ? 'ok' : STATE.timerSecs > 30 ? 'warn' : '');
+      if (STATE.timerSecs <= 0) {
+        clearInterval(STATE.timerInterval);
+        this._endMatch();
+      }
+    }, 1000);
+  },
+
+  _endMatch() {
+    clearInterval(STATE.timerInterval);
+    App._clearAdvance();
+    STATE.botTimers.forEach(clearTimeout);
+
+    if (STATE.mode === 'friend' && STATE.roomRef) {
+      window._fsUpdateDoc(STATE.roomRef, { [`players.${STATE.uid}.finished`]: true }).catch(() => {});
+      if (STATE.roomUnsub) { STATE.roomUnsub(); STATE.roomUnsub = null; }
+      STATE._friendMatchStarted = false;
+    }
+
+    const isFriend = STATE.mode === 'friend';
+    const you = STATE.youTotal, opp = STATE.botTotal;
+    const result = you > opp ? 'win' : you < opp ? 'loss' : 'draw';
+    const verdict = result === 'win' ? 'You Won' : result === 'loss' ? 'You Lost' : 'Draw';
+    const verdictClass = result === 'win' ? 'win' : result === 'loss' ? 'lose' : 'draw';
+
+    const rpGain = rpForMatch(result, you);
+
+    // Update the local running record
+    STATE.rp += rpGain;
+    STATE.gamesPlayed += 1;
+    if (result === 'win') STATE.gamesWon += 1;
+    else if (result === 'loss') STATE.gamesLost += 1;
+    else STATE.gamesDrawn += 1;
+
+    // Recompute tier — peak-locked, so we never demote
+    const candidate = tierIndexFor(STATE.gamesPlayed, STATE.gamesWon);
+    const promoted = candidate > STATE.tierRank;
+    STATE.tierRank = Math.max(STATE.tierRank, candidate);
+    const winRate = STATE.gamesPlayed ? STATE.gamesWon / STATE.gamesPlayed : 0;
+
+    // 1) Persist the player's profile (survives reinstall, keyed by Google uid)
+    if (STATE.uid) {
+      window._fsUpdateDoc(window._fsDoc(window._db, 'users', STATE.uid), {
+        rp: window._fsIncrement(rpGain),
+        gamesPlayed: window._fsIncrement(1),
+        gamesWon: window._fsIncrement(result === 'win' ? 1 : 0),
+        gamesLost: window._fsIncrement(result === 'loss' ? 1 : 0),
+        gamesDrawn: window._fsIncrement(result === 'draw' ? 1 : 0),
+        winRate: Math.round(winRate * 1000) / 1000,
+        tier: TIERS[STATE.tierRank].name,
+        tierRank: STATE.tierRank,
+        lastResult: result,
+        lastSeenAt: window._fsServerTs(),
+        updatedAt: window._fsServerTs(),
+      }).catch(e => console.error('Failed to persist match result', e));
+    }
+
+    // 2) Append a row to the match-history table (one doc per finished match)
+    this._logMatch({ result, you, opp, rpGain, isFriend });
+
+    // 3) Render the result screen with an animated RP gain + progress-bar movement
+    document.getElementById('r-verdict').textContent = verdict;
+    document.getElementById('r-verdict').className = 'verdict ' + verdictClass;
+    document.getElementById('r-you-pts').textContent = you;
+    document.getElementById('r-bot-pts').textContent = opp;
+
+    const tier = TIERS[STATE.tierRank];
+    const next = TIERS[STATE.tierRank + 1];
+    const gpBefore = STATE.gamesPlayed - 1;
+    let prevPct = 100, newPct = 100;
+    if (next) {
+      newPct = Math.min(100, Math.round(STATE.gamesPlayed / next.minMatches * 100));
+      // when promoted, the bar fills from the start of the NEW tier (0 → newPct)
+      prevPct = promoted ? 0 : Math.min(100, Math.round(gpBefore / next.minMatches * 100));
+      const matchesLeft = Math.max(0, next.minMatches - STATE.gamesPlayed);
+      const wrPctNeed = Math.round(next.minWinRate * 100);
+      const wrOk = winRate >= next.minWinRate;
+      let msg;
+      if (matchesLeft > 0 && !wrOk)
+        msg = `${matchesLeft} more matches & an ${wrPctNeed}%+ win rate to <b style="color:var(--gold)">${next.name}</b>`;
+      else if (matchesLeft > 0)
+        msg = `${matchesLeft} more matches to <b style="color:var(--gold)">${next.name}</b> · win rate ✓`;
+      else
+        msg = `Lift your win rate to ${wrPctNeed}%+ to reach <b style="color:var(--gold)">${next.name}</b>`;
+      document.getElementById('r-next-rank').innerHTML = msg;
+    } else {
+      prevPct = 100; newPct = 100;
+      document.getElementById('r-next-rank').textContent = 'Legendary — maximum rank reached!';
+    }
+    document.getElementById('r-rank').textContent = (promoted ? '⬆ ' : '') + tier.name;
+    document.getElementById('home-rank').textContent = tier.name;
+
+    // Start the bar at the BEFORE position and RP at 0, then animate.
+    const rbar = document.getElementById('r-bar');
+    rbar.style.transition = 'none';
+    rbar.style.width = prevPct + '%';
+    document.getElementById('r-xp').textContent = `+0 RP · ${STATE.rp.toLocaleString()} total`;
+
+    show('result');
+
+    if (promoted) {
+      // Celebrate first; the bar + RP animate once they tap Continue.
+      App.showRankupSplash(STATE.tierRank, rpGain, prevPct, newPct, STATE.rp);
+    } else {
+      setTimeout(() => App._animateResult(prevPct, newPct, rpGain, STATE.rp), 350);
+    }
+  },
+
+  // Animate the RP count-up and the progress bar from prevPct → newPct.
+  _animateResult(prevPct, newPct, rpGain, total) {
+    const bar = document.getElementById('r-bar');
+    if (bar) {
+      bar.style.transition = 'none';
+      bar.style.width = prevPct + '%';
+      void bar.offsetWidth;                       // force reflow so the next change animates
+      bar.style.transition = 'width 1.1s cubic-bezier(.2,.7,.2,1)';
+      bar.style.width = newPct + '%';             // committed-prev → new triggers the CSS transition
+    }
+    const el = document.getElementById('r-xp');
+    if (!el) return;
+    clearInterval(App._rpTimer);
+    let cur = 0; const step = Math.max(1, Math.round(rpGain / 28));
+    App._rpTimer = setInterval(() => {
+      cur += step; if (cur >= rpGain) { cur = rpGain; clearInterval(App._rpTimer); }
+      el.textContent = `+${cur} RP · ${total.toLocaleString()} total`;
+    }, 28);
+  },
+
+  // Rank-up celebration overlay
+  showRankupSplash(tierIdx, rpGain, prevPct, newPct, total) {
+    const icons = ['🥉','🥈','🥇','🏆','👑'];
+    document.getElementById('rus-badge').textContent = icons[tierIdx] || '🏆';
+    document.getElementById('rus-tier').textContent = TIERS[tierIdx].name;
+    document.getElementById('rus-rp').textContent = `+${rpGain} RP earned`;
+    App._pendingResultAnim = { prevPct, newPct, rpGain, total };
+    App._spawnConfetti();
+    document.getElementById('rankup-splash').classList.add('show');
+  },
+  closeRankupSplash() {
+    document.getElementById('rankup-splash').classList.remove('show');
+    const a = App._pendingResultAnim;
+    if (a) { App._pendingResultAnim = null; setTimeout(() => App._animateResult(a.prevPct, a.newPct, a.rpGain, a.total), 200); }
+  },
+  _spawnConfetti() {
+    const box = document.getElementById('rus-confetti');
+    if (!box) return;
+    box.innerHTML = '';
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const colors = ['#16C77C','#FFC83D','#FF5A5F','#ffffff','#2be58f'];
+    for (let i = 0; i < 40; i++) {
+      const c = document.createElement('i');
+      c.style.left = Math.random() * 100 + '%';
+      c.style.background = colors[Math.floor(Math.random() * colors.length)];
+      c.style.animationDuration = (1.6 + Math.random() * 1.8) + 's';
+      c.style.animationDelay = (Math.random() * 0.6) + 's';
+      box.appendChild(c);
+    }
+  },
+
+  // Append one row to the `matches` collection — the running record of every
+  // game (who played, who won, scores, RP). In friend mode only the host writes
+  // the row so a single game isn't logged twice.
+  _logMatch({ result, you, opp, rpGain, isFriend }) {
+    if (isFriend && !STATE.isHost) return;
+    if (!STATE.uid) return;               // rules require an authed writer
+    try {
+      const flip = r => r === 'win' ? 'loss' : r === 'loss' ? 'win' : 'draw';
+      const players = {};
+      players[STATE.uid] = { name: STATE.displayName || 'You', score: you, isBot: false, result, rpGain };
+      let winner;
+      if (isFriend && STATE.opponentUid) {
+        players[STATE.opponentUid] = { name: STATE.opponentName || 'Opponent', score: opp, isBot: false, result: flip(result) };
+        winner = result === 'win' ? STATE.uid : result === 'loss' ? STATE.opponentUid : 'draw';
+      } else {
+        players['bot'] = { name: STATE.botName || 'Bot', score: opp, isBot: true, result: flip(result) };
+        winner = result === 'win' ? STATE.uid : result === 'loss' ? 'bot' : 'draw';
+      }
+      const ref = window._fsDoc(window._fsCollection(window._db, 'matches'));
+      window._fsSetDoc(ref, {
+        mode: STATE.mode,
+        level: STATE.level,
+        roomCode: STATE.roomCode || null,
+        players,
+        participantUids: Object.keys(players).filter(k => k !== 'bot'),
+        winner,
+        youUid: STATE.uid,
+        questionIds: (STATE.questions || []).map(q => q.qid),
+        createdAt: window._fsServerTs(),
+        finishedAt: window._fsServerTs(),
+      }).catch(e => console.error('Failed to log match', e));
+    } catch (e) { console.error('Failed to log match', e); }
+  },
+};
+
+// ── Search input wiring ────────────────────────────────────────────────────
+document.addEventListener('DOMContentLoaded', () => {
+  const input = document.getElementById('g-search');
+  const sug   = document.getElementById('g-suggest');
+
+  input.addEventListener('input', () => {
+    const q = input.value.trim();
+    const results = App._buildSuggestions(q);
+    if (!results.length) { sug.classList.remove('show'); return; }
+    sug.innerHTML = results.map(r => {
+      const esc = r.name.replace(/</g,'&lt;');
+      const qi  = r.name.toLowerCase().indexOf(q.toLowerCase());
+      const highlighted = qi >= 0
+        ? esc.slice(0,qi) + `<span class="match">${esc.slice(qi, qi+q.length)}</span>` + esc.slice(qi+q.length)
+        : esc;
+      return `<div class="s" data-name="${esc}">${highlighted}</div>`;
+    }).join('');
+    sug.classList.add('show');
+    sug.querySelectorAll('.s').forEach(el => {
+      el.onclick = () => {
+        STATE.selectedAnswer = el.dataset.name;
+        input.value = el.dataset.name;
+        sug.classList.remove('show');
+      };
+    });
+  });
+
+  document.addEventListener('click', e => {
+    if (!e.target.closest('#g-search') && !e.target.closest('#g-suggest'))
+      sug.classList.remove('show');
+  });
+
+  startClock();
+  // Wait for Firebase module to initialise then load
+  if (window._firebaseReady) loadPlayers();
+  else window.addEventListener('firebaseReady', loadPlayers, { once: true });
+});
+
+function delay(ms) { return new Promise(r => setTimeout(r, ms)); }
+</script>
+</body>
+</html>
